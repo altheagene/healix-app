@@ -18,6 +18,7 @@ from models.staff_model import (
     end_sessions,
     get_session_staff,
     other_active_admins,
+    require_password_change,
     set_staff_active,
     username_taken,
 )
@@ -85,6 +86,11 @@ def validate_user_route():
     clear_account(username, request.remote_addr)
 
     user = dict(rows[0])
+    # Passwords set before today's rules still work, once: the person then picks a stronger one.
+    if not user.get("must_change_password") and password_problem(data.get("password"), username):
+        require_password_change(user["staff_id"])
+        user["must_change_password"] = 1
+    user["must_change_password"] = bool(user.get("must_change_password"))
     user.pop("password", None)
     token_version = user.pop("token_version", 0)
     g.audit_actor = {
@@ -99,7 +105,9 @@ def validate_user_route():
 @staff_bp.route("/me", methods=["GET"])
 def me_route():
     """Who the token belongs to and their role right now, so the UI never shows a stale role."""
-    return jsonify({key: request.staff[key] for key in ("staff_id", "username", "staff_category_id", "category_name")})
+    me = {key: request.staff[key] for key in ("staff_id", "username", "staff_category_id", "category_name")}
+    me["must_change_password"] = bool(get_session_staff(request.staff["staff_id"])["must_change_password"])
+    return jsonify(me)
 
 
 @staff_bp.route("/logout", methods=["POST"])
@@ -117,7 +125,10 @@ def add_staff_route():
     problem = password_problem(data.get("password"), data.get("username"))
     if problem:
         return json_error(problem)
-    data = {key: value for key, value in data.items() if key not in ("staff_id", "is_active", "token_version")}
+    data = {key: value for key, value in data.items()
+            if key not in ("staff_id", "is_active", "token_version", "must_change_password")}
+    # The admin chose this password, so the new staff member replaces it at first sign-in.
+    data["must_change_password"] = 1
     data["username"] = data["username"].strip()
     if username_taken(data["username"]):
         return json_error("That username is already taken")
@@ -200,6 +211,8 @@ def reset_password_route():
     stored = get_staff_password(staff_id)
     if not password_matches(stored, current_password):
         return json_error("Current password is incorrect", 400)
+    if password_matches(stored, new_password):
+        return json_error("Choose a password different from your current one.")
 
     if not update_staff_password(staff_id, new_password):
         return json_success(False)
@@ -223,7 +236,7 @@ def admin_reset_password_route():
     if problem:
         return json_error(problem)
 
-    if not update_staff_password(target["staff_id"], new_password):
+    if not update_staff_password(target["staff_id"], new_password, must_change=True):
         return json_success(False)
     end_sessions(target["staff_id"])
     return json_success(True)

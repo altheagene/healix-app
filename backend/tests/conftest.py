@@ -96,9 +96,6 @@ def fresh_database():
     import maintenance
 
     maintenance._last_run = None
-    import login_throttle
-
-    login_throttle._failures.clear()
     yield
 
 

@@ -84,7 +84,7 @@ def ensure_session_column():
 def get_session_staff(staff_id):
     """The signed-in staff member, or None. A switched-off account has no session."""
     rows = getprocess(
-        "SELECT staff_id, username, staff_category_id, token_version FROM staff"
+        "SELECT staff_id, username, staff_category_id, token_version, must_change_password FROM staff"
         " WHERE staff_id = ? AND coalesce(is_active, 1) = 1",
         [staff_id],
     )
@@ -125,5 +125,12 @@ def end_sessions(staff_id):
     )
 
 
-def update_staff_password(staff_id, password):
-    return updaterecord("staff", staff_id=staff_id, password=hash_password(password))
+def update_staff_password(staff_id, password, must_change=False):
+    """must_change: someone else chose it, so they are asked to pick their own at next sign-in."""
+    return updaterecord(
+        "staff", staff_id=staff_id, password=hash_password(password), must_change_password=int(must_change)
+    )
+
+
+def require_password_change(staff_id):
+    return updaterecord("staff", staff_id=staff_id, must_change_password=1)

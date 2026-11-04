@@ -30,6 +30,8 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
         const isAdmin = result.user.staff_category_id == ADMIN_ROLE_ID
         localStorage.setItem('admin', isAdmin.toString())
         localStorage.setItem('role', result.user.category_name)
+        if (result.user.must_change_password) localStorage.setItem('mustChangePassword', 'true')
+        else localStorage.removeItem('mustChangePassword')
         props.validate();
         return;
       }

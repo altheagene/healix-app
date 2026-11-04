@@ -3,13 +3,14 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 import os
 
-from auth import BadSignature, SignatureExpired, read_token
+from auth import REFRESH_AFTER, BadSignature, SignatureExpired, create_token, read_token
 from roles import permission_error, role_name, unlisted_routes
 from security_headers import add_security_headers
 from errors import register_error_handlers
 from maintenance import run_daily_tasks
 from db.connection import enable_wal
 from migrations import run_migrations
+from login_throttle import ensure_throttle_table
 from passwords import upgrade_plaintext_passwords
 from controllers.appointment_controller import appointment_bp
 from controllers.audit_controller import audit_bp
@@ -40,7 +41,8 @@ app = Flask(__name__)
 # then only the one hop the proxy adds. Otherwise any client could fake its address.
 if os.environ.get("HEALIX_TRUST_PROXY") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
-CORS(app, origins=ALLOWED_ORIGINS, allow_headers=["Content-Type", "Authorization"])
+CORS(app, origins=ALLOWED_ORIGINS, allow_headers=["Content-Type", "Authorization"],
+     expose_headers=["X-Healix-Token"])
 app.after_request(add_security_headers)
 register_error_handlers(app)
 app.before_request(run_daily_tasks)
@@ -56,8 +58,11 @@ ensure_session_column()
 run_migrations()
 upgrade_plaintext_passwords()
 ensure_audit_table()
+ensure_throttle_table()
 
 OPEN_PATHS = {"/validateuser"}
+# All someone who must choose a new password can do until they have.
+PASSWORD_CHANGE_PATHS = {"/me", "/resetpassword", "/logout"}
 for route in unlisted_routes(app.url_map, OPEN_PATHS):
     print("WARNING: no role rule in roles.ROUTE_ROLES, so every role is refused:", route)
 
@@ -72,7 +77,7 @@ def require_token():
         return jsonify({"error": "Missing token"}), 401
 
     try:
-        claims = read_token(header.removeprefix("Bearer ").strip())
+        claims, age = read_token(header.removeprefix("Bearer ").strip())
     except SignatureExpired:
         return jsonify({"error": "Token expired"}), 401
     except BadSignature:
@@ -81,6 +86,9 @@ def require_token():
     staff = get_session_staff(claims.get("staff_id"))
     if not staff or staff["token_version"] != claims.get("v"):
         return jsonify({"error": "Session ended"}), 401
+    if age > REFRESH_AFTER:
+        # Still in use, so it lives on: the browser swaps in this one (see refresh_token).
+        g.fresh_token = create_token(staff["staff_id"], staff["token_version"], claims.get("t"))
 
     request.staff = {
         "staff_id": staff["staff_id"],
@@ -88,6 +96,8 @@ def require_token():
         "staff_category_id": staff["staff_category_id"],
         "category_name": role_name(staff["staff_category_id"]),
     }
+    if staff["must_change_password"] and request.path not in PASSWORD_CHANGE_PATHS:
+        return jsonify({"error": "Choose a new password first.", "code": "password_change_required"}), 403
     denied = permission_error(
         request.staff.get("staff_category_id"),
         request.method,
@@ -95,6 +105,14 @@ def require_token():
     )
     if denied:
         return jsonify({"error": denied}), 403
+
+
+@app.after_request
+def refresh_token(response):
+    fresh = getattr(g, "fresh_token", None)
+    if fresh and response.status_code < 400:
+        response.headers["X-Healix-Token"] = fresh
+    return response
 
 
 def _request_details():

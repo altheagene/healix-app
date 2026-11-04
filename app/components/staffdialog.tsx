@@ -2,8 +2,9 @@ import { apiFetch } from "../api";
 import React from "react";
 import { ChoiceGroup, Field, ModalForm, Section, inputClass, secondaryButton, selectClass } from "./form";
 import { ADMIN_ROLE_ID, ROLES } from "../roles";
+import { MIN_PASSWORD_LENGTH, PASSWORD_RULE } from "../passwords";
+import { PasswordField, PasswordLength } from "./passwordfield";
 
-const PASSWORD_RULE = "At least 8 characters, and not a common password or the username."
 
 const EMPTY = {
     first_name: "", middle_name: "", last_name: "", birthday: "", sex: "", staff_category_id: "2",
@@ -23,7 +24,6 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
     const isAdmin = typeof window !== "undefined" && localStorage.getItem("admin") === "true"
     const [form, setForm] = React.useState<Record<string, string>>(EMPTY)
     const [loaded, setLoaded] = React.useState(!editing)
-    const [showPassword, setShowPassword] = React.useState(false)
     const [saving, setSaving] = React.useState(false)
     const [error, setError] = React.useState("")
     const [newPassword, setNewPassword] = React.useState("")
@@ -77,7 +77,7 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
         const result = await response.json().catch(() => ({}))
         if (response.ok && result.success) {
             setNewPassword("")
-            setResetMessage({ ok: true, text: "Password reset. They have been signed out and can sign in with the new password." })
+            setResetMessage({ ok: true, text: "Password reset. They have been signed out, and will choose their own after signing in with this one." })
         } else {
             setResetMessage({ ok: false, text: result.error || "Could not reset the password." })
         }
@@ -132,33 +132,26 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
                             <input id="staff-username" className={inputClass} value={form.username} onChange={set("username")} autoComplete="off" />
                         </Field>
                         {!editing && (
-                            <Field label="Password" htmlFor="staff-password" required hint={`${PASSWORD_RULE} They can change it later in their profile.`}>
-                                <div className="relative">
-                                    <input id="staff-password" type={showPassword ? "text" : "password"} className={`${inputClass} pr-10`}
-                                        value={form.password} onChange={set("password")} autoComplete="new-password" />
-                                    <button type="button" onClick={() => setShowPassword(shown => !shown)}
-                                        aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}
-                                        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-sage-400 hover:text-sage-700">
-                                        <i className={`bi ${showPassword ? "bi-eye-slash" : "bi-eye"}`} aria-hidden="true" />
-                                    </button>
-                                </div>
-                            </Field>
+                            <PasswordField id="staff-password" label="First password" autoComplete="new-password" showLength
+                                value={form.password} onChange={value => setForm(current => ({ ...current, password: value }))}
+                                hint={`${PASSWORD_RULE} They choose their own the first time they sign in.`} />
                         )}
                     </Section>
 
                     {editing && isAdmin && (
                         <div className="rounded-xl border border-sage-200 bg-sage-50/60 p-4">
                             <p className="m-0 text-sm font-semibold text-sage-900">Reset their password</p>
-                            <p className="m-0 mb-3 mt-0.5 text-xs text-sage-500">For someone who forgot theirs. They are signed out everywhere. {PASSWORD_RULE}</p>
+                            <p className="m-0 mb-3 mt-0.5 text-xs text-sage-500">For someone who forgot theirs. They are signed out everywhere, and choose their own when they next sign in. {PASSWORD_RULE}</p>
                             <div className="flex gap-2">
                                 <label htmlFor="staff-new-password" className="sr-only">New password</label>
                                 <input id="staff-new-password" type="password" autoComplete="new-password" className={inputClass}
                                     value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password"
-                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (newPassword.length >= 8) resetPassword() } }} />
-                                <button type="button" onClick={resetPassword} disabled={newPassword.length < 8} className={`${secondaryButton} flex-shrink-0`}>
+                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (newPassword.length >= MIN_PASSWORD_LENGTH) resetPassword() } }} />
+                                <button type="button" onClick={resetPassword} disabled={newPassword.length < MIN_PASSWORD_LENGTH} className={`${secondaryButton} flex-shrink-0`}>
                                     Reset
                                 </button>
                             </div>
+                            <PasswordLength value={newPassword} />
                             {resetMessage && (
                                 <p role="status" className={`m-0 mt-2 text-xs ${resetMessage.ok ? "text-leaf-700" : "text-red-700"}`}>{resetMessage.text}</p>
                             )}

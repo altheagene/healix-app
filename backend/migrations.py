@@ -38,6 +38,9 @@ COLUMNS = [
     ("supplies", "reorder_level", "INTEGER"),
     # Staff who leave are switched off, not deleted, so their name stays on past records.
     ("staff", "is_active", "INTEGER NOT NULL DEFAULT 1"),
+    # Set when an admin chooses someone's password, or theirs is weaker than the rules
+    # now allow: they pick their own before they can do anything else.
+    ("staff", "must_change_password", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

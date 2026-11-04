@@ -1,4 +1,4 @@
-import { API_ERROR_EVENT, apiFetch } from "./api";
+import { API_ERROR_EVENT, PASSWORD_CHANGE_EVENT, apiFetch } from "./api";
 import { API_BASE_URL } from "./config";
 import { ADMIN_ROLE_ID } from "./roles";
 import {
@@ -19,6 +19,8 @@ import { primaryButton, secondaryButton } from "./components/form";
 import React from "react";
 import LoginPage from "./routes/login";
 import Landing from "./components/landing";
+import ChangePasswordScreen from "./components/changepassword";
+import IdleSignOut, { IDLE_MINUTES } from "./components/idlesignout";
 
 
 // Limits where the page may load from and send data to, so injected script cannot
@@ -95,6 +97,8 @@ export default function App() {
   const [apiError, setApiError] = React.useState("");
 
   const [validUser, setValidUser] = React.useState(false);
+  // Until they choose their own password, the server refuses everything else.
+  const [mustChangePassword, setMustChangePassword] = React.useState(false);
   // Signed-out visitors see the landing page first; Sign in shows the form.
   const [showSignIn, setShowSignIn] = React.useState(false);
   // Whether the stored session has been read yet, so signed-in users never see the landing page flash.
@@ -111,6 +115,7 @@ export default function App() {
         localStorage.setItem("userid", String(me.staff_id));
         localStorage.setItem("admin", String(me.staff_category_id === ADMIN_ROLE_ID));
         localStorage.setItem("role", me.category_name || "");
+        setMustChangePassword(!!me.must_change_password);
         setRoleChecked(n => n + 1);
       });
   }
@@ -129,6 +134,7 @@ export default function App() {
 React.useEffect(() => {
   const loggedIn = localStorage.getItem("loggedIn") === "true" && !!localStorage.getItem("token");
   setValidUser(loggedIn);
+  setMustChangePassword(loggedIn && localStorage.getItem("mustChangePassword") === "true");
   setSessionChecked(true);
   if (loggedIn) refreshRole();
 
@@ -139,13 +145,19 @@ React.useEffect(() => {
     // They were working a moment ago: take them straight back to the form.
     setShowSignIn(true);
   };
+  const onMustChange = () => setMustChangePassword(true);
   window.addEventListener("auth-expired", onExpired);
-  return () => window.removeEventListener("auth-expired", onExpired);
+  window.addEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+  return () => {
+    window.removeEventListener("auth-expired", onExpired);
+    window.removeEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+  };
 }, []);
 
 function validate() {
   localStorage.setItem("loggedIn", "true");
   setValidUser(true);
+  setMustChangePassword(localStorage.getItem("mustChangePassword") === "true");
 
   setFlashMessage("Logged in successfully!");
   setTimeout(() => setFlashMessage(""), 3000);
@@ -160,7 +172,24 @@ function logout() {
   setFlashMessage("Logged out!");
   setTimeout(() => setFlashMessage(""), 3000);
   localStorage.removeItem("token");
+  localStorage.removeItem("mustChangePassword");
   localStorage.setItem("loggedIn", "false");
+  setMustChangePassword(false);
+}
+
+// Signs out this browser only. Unlike Log out, sessions on other devices carry on.
+const idleSignOut = React.useCallback(() => {
+  localStorage.removeItem("token");
+  localStorage.setItem("loggedIn", "false");
+  setValidUser(false);
+  setShowSignIn(true);
+  setFlashMessage(`Signed out after ${IDLE_MINUTES} minutes without activity.`);
+  setTimeout(() => setFlashMessage(""), 5000);
+}, []);
+
+function passwordChosen() {
+  localStorage.removeItem("mustChangePassword");
+  setMustChangePassword(false);
 }
 
   return (
@@ -179,7 +208,10 @@ function logout() {
         <div className="flash-message" role="status" aria-live="polite" style={{backgroundColor: validUser ? 'var(--color-leaf-600)' : 'var(--color-red-600)'}}>{flashMessage}</div>
       )}
 
-      {validUser ? 
+      {validUser && <IdleSignOut onSignOut={idleSignOut} />}
+      {validUser && mustChangePassword ? (
+        <ChangePasswordScreen onDone={passwordChosen} onSignOut={logout} />
+      ) : validUser ?
         <>
           <div id="main-content">
             <Navbar

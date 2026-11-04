@@ -1,7 +1,9 @@
 import { apiFetch } from "../api";
 import { ROLES } from "../roles";
 import StaffDialog from "~/components/staffdialog";
-import { Field, ModalForm, inputClass, primaryButton, secondaryButton } from "~/components/form";
+import { ModalForm, primaryButton, secondaryButton } from "~/components/form";
+import { PasswordField } from "~/components/passwordfield";
+import { MIN_PASSWORD_LENGTH, PASSWORD_RULE } from "../passwords";
 import { fullName, lastSignIn } from "~/components/viewstaff";
 import { inlineActionClass } from "~/components/rowactions";
 import MyActivity from "~/components/myactivity";
@@ -43,8 +45,8 @@ export default function UserProfile() {
             setResetError("Please fill in all password fields.");
             return;
         }
-        if (resetForm.next.length < 8) {
-            setResetError("New password must be at least 8 characters.");
+        if (resetForm.next.length < MIN_PASSWORD_LENGTH) {
+            setResetError(`New password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
             return;
         }
         if (resetForm.next !== resetForm.confirm) {
@@ -104,7 +106,7 @@ export default function UserProfile() {
                     <PasswordField id="pw-current" label="Current password" autoComplete="current-password" value={resetForm.current}
                         onChange={value => setResetForm(current => ({ ...current, current: value }))} />
                     <PasswordField id="pw-new" label="New password" autoComplete="new-password" value={resetForm.next}
-                        hint="At least 8 characters, and not a common password or your username."
+                        showLength hint={PASSWORD_RULE}
                         onChange={value => setResetForm(current => ({ ...current, next: value }))} />
                     <PasswordField id="pw-confirm" label="Confirm new password" autoComplete="new-password" value={resetForm.confirm}
                         onChange={value => setResetForm(current => ({ ...current, confirm: value }))} />
@@ -216,25 +218,6 @@ function Card({ title, icon, children }: { title: string; icon: string; children
             </h2>
             <dl className="m-0 divide-y divide-sage-100">{children}</dl>
         </section>
-    );
-}
-
-function PasswordField({ id, label, value, onChange, hint, autoComplete }: {
-    id: string; label: string; value: string; onChange: (value: string) => void; hint?: string; autoComplete: string
-}) {
-    const [visible, setVisible] = React.useState(false);
-    return (
-        <Field label={label} htmlFor={id} required hint={hint}>
-            <div className="relative">
-                <input id={id} type={visible ? "text" : "password"} autoComplete={autoComplete} value={value}
-                    onChange={e => onChange(e.target.value)} className={`${inputClass} pr-10`} />
-                <button type="button" onClick={() => setVisible(open => !open)} aria-pressed={visible}
-                    aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-sage-400 hover:text-sage-700">
-                    <i className={`bi ${visible ? "bi-eye-slash" : "bi-eye"}`} aria-hidden="true" />
-                </button>
-            </div>
-        </Field>
     );
 }
 
