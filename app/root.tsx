@@ -1,4 +1,4 @@
-import { API_ERROR_EVENT, PASSWORD_CHANGE_EVENT, apiFetch } from "./api";
+import { API_ERROR_EVENT, MFA_SETUP_EVENT, PASSWORD_CHANGE_EVENT, apiFetch } from "./api";
 import { API_BASE_URL } from "./config";
 import { ADMIN_ROLE_ID } from "./roles";
 import {
@@ -20,6 +20,7 @@ import React from "react";
 import LoginPage from "./routes/login";
 import Landing from "./components/landing";
 import ChangePasswordScreen from "./components/changepassword";
+import { MfaSetupScreen } from "./components/mfa";
 import IdleSignOut, { IDLE_MINUTES } from "./components/idlesignout";
 
 
@@ -99,6 +100,8 @@ export default function App() {
   const [validUser, setValidUser] = React.useState(false);
   // Until they choose their own password, the server refuses everything else.
   const [mustChangePassword, setMustChangePassword] = React.useState(false);
+  // Their role needs two-step sign-in and it isn't set up yet; the server holds them here too.
+  const [mfaSetupRequired, setMfaSetupRequired] = React.useState(false);
   // Signed-out visitors see the landing page first; Sign in shows the form.
   const [showSignIn, setShowSignIn] = React.useState(false);
   // Whether the stored session has been read yet, so signed-in users never see the landing page flash.
@@ -116,6 +119,7 @@ export default function App() {
         localStorage.setItem("admin", String(me.staff_category_id === ADMIN_ROLE_ID));
         localStorage.setItem("role", me.category_name || "");
         setMustChangePassword(!!me.must_change_password);
+        setMfaSetupRequired(!!me.mfa_setup_required);
         setRoleChecked(n => n + 1);
       });
   }
@@ -146,11 +150,14 @@ React.useEffect(() => {
     setShowSignIn(true);
   };
   const onMustChange = () => setMustChangePassword(true);
+  const onMfaSetup = () => setMfaSetupRequired(true);
   window.addEventListener("auth-expired", onExpired);
   window.addEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+  window.addEventListener(MFA_SETUP_EVENT, onMfaSetup);
   return () => {
     window.removeEventListener("auth-expired", onExpired);
     window.removeEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+    window.removeEventListener(MFA_SETUP_EVENT, onMfaSetup);
   };
 }, []);
 
@@ -158,6 +165,8 @@ function validate() {
   localStorage.setItem("loggedIn", "true");
   setValidUser(true);
   setMustChangePassword(localStorage.getItem("mustChangePassword") === "true");
+  // Picks up whether two-step sign-in still needs setting up.
+  refreshRole();
 
   setFlashMessage("Logged in successfully!");
   setTimeout(() => setFlashMessage(""), 3000);
@@ -175,6 +184,7 @@ function logout() {
   localStorage.removeItem("mustChangePassword");
   localStorage.setItem("loggedIn", "false");
   setMustChangePassword(false);
+  setMfaSetupRequired(false);
 }
 
 // Signs out this browser only. Unlike Log out, sessions on other devices carry on.
@@ -211,6 +221,8 @@ function passwordChosen() {
       {validUser && <IdleSignOut onSignOut={idleSignOut} />}
       {validUser && mustChangePassword ? (
         <ChangePasswordScreen onDone={passwordChosen} onSignOut={logout} />
+      ) : validUser && mfaSetupRequired ? (
+        <MfaSetupScreen onDone={() => setMfaSetupRequired(false)} onSignOut={logout} />
       ) : validUser ?
         <>
           <div id="main-content">

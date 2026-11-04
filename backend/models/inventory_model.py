@@ -4,9 +4,8 @@ Every change to a batch's stock goes through move_stock, which writes the change
 log row (reason, who, when) in the same transaction, so the log always explains the count."""
 
 from datetime import date, datetime, timedelta
-from sqlite3 import connect
 
-from db.connection import REJECTED_WRITE, database, getprocess, postprocess
+from db.connection import REJECTED_WRITE, connect, database, getprocess, postprocess
 from db.dbhelper import addrecord, checked_columns, getall, updaterecord
 
 # Must match app/inventory.ts.

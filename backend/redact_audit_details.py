@@ -10,9 +10,8 @@ Run it once on every copy of the database, including production:
 """
 
 import json
-import sqlite3
 
-from db.connection import database
+from db.connection import connect, database
 from models.audit_model import summarize_payload
 
 
@@ -21,7 +20,7 @@ def _is_current_format(payload):
 
 
 def main():
-    conn = sqlite3.connect(database)
+    conn = connect(database)
     try:
         rows = conn.execute("SELECT audit_id, details FROM audit_logs WHERE details IS NOT NULL").fetchall()
         changed = 0

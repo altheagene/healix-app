@@ -28,6 +28,8 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
     const [error, setError] = React.useState("")
     const [newPassword, setNewPassword] = React.useState("")
     const [resetMessage, setResetMessage] = React.useState<{ ok: boolean; text: string } | null>(null)
+    const [confirmMfaReset, setConfirmMfaReset] = React.useState(false)
+    const [mfaMessage, setMfaMessage] = React.useState<{ ok: boolean; text: string } | null>(null)
 
     React.useEffect(() => {
         if (!editing) return
@@ -65,6 +67,23 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
         setSaving(false)
         if (response.ok && result.success) onSaved()
         else setError(result.error || (editing ? "Could not save these changes." : "Could not add this staff member. The username may be taken."))
+    }
+
+    async function resetMfa() {
+        setMfaMessage(null)
+        const response = await apiFetch("/adminresetmfa", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ staff_id: staffId }),
+        })
+        const result = await response.json().catch(() => ({}))
+        setConfirmMfaReset(false)
+        if (response.ok && result.success) {
+            setForm(current => ({ ...current, mfa_enabled: "false" }))
+            setMfaMessage({ ok: true, text: "Two-step sign-in reset. They have been signed out, and set it up again on a new phone when they sign in." })
+        } else {
+            setMfaMessage({ ok: false, text: result.error || "Could not reset two-step sign-in." })
+        }
     }
 
     async function resetPassword() {
@@ -154,6 +173,28 @@ export default function StaffDialog({ staffId, onClose, onSaved }: {
                             <PasswordLength value={newPassword} />
                             {resetMessage && (
                                 <p role="status" className={`m-0 mt-2 text-xs ${resetMessage.ok ? "text-leaf-700" : "text-red-700"}`}>{resetMessage.text}</p>
+                            )}
+                        </div>
+                    )}
+
+                    {editing && isAdmin && (form.mfa_enabled === "true" || mfaMessage) && (
+                        <div className="rounded-xl border border-sage-200 bg-sage-50/60 p-4">
+                            <p className="m-0 text-sm font-semibold text-sage-900">Reset two-step sign-in</p>
+                            <p className="m-0 mb-3 mt-0.5 text-xs text-sage-500">
+                                For a lost or replaced phone. Their authenticator and recovery codes stop working and they are signed out everywhere.
+                            </p>
+                            {form.mfa_enabled === "true" && (confirmMfaReset ? (
+                                <div className="flex flex-wrap gap-2">
+                                    <button type="button" onClick={resetMfa} className={secondaryButton}>Yes, reset it</button>
+                                    <button type="button" onClick={() => setConfirmMfaReset(false)} className={secondaryButton}>Cancel</button>
+                                </div>
+                            ) : (
+                                <button type="button" onClick={() => setConfirmMfaReset(true)} className={secondaryButton}>
+                                    <i className="bi bi-phone" aria-hidden="true" /> Reset
+                                </button>
+                            ))}
+                            {mfaMessage && (
+                                <p role="status" className={`m-0 mt-2 text-xs ${mfaMessage.ok ? "text-leaf-700" : "text-red-700"}`}>{mfaMessage.text}</p>
                             )}
                         </div>
                     )}

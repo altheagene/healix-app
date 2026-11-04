@@ -46,8 +46,8 @@ export default function ChangePasswordScreen({ onDone, onSignOut }: { onDone: ()
                 <form onSubmit={save} noValidate className="mt-6 rounded-2xl border border-sage-200 bg-white p-6 shadow-sm sm:p-8">
                     <h1 className="m-0 text-xl font-semibold tracking-tight">Choose your own password</h1>
                     <p className="m-0 mt-2 text-sm leading-relaxed text-sage-600">
-                        Your password was set by an admin, or it is shorter than Healix now allows.
-                        Pick a new one only you know to continue.
+                        Your password was set by an admin, is weaker than Healix now allows, or has turned up
+                        in a data breach somewhere. Pick a new one only you know to continue.
                     </p>
                     <div className="mt-6 flex flex-col gap-4">
                         <PasswordField id="force-current" label="Current password" autoComplete="current-password"

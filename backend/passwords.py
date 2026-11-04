@@ -1,4 +1,18 @@
-"""Hash staff passwords. Plain text is only accepted long enough to upgrade old rows."""
+"""Staff password rules and storage, following NIST SP 800-63B-4 (2025).
+
+- At least 15 characters, up to 128; any characters, including spaces and accents.
+- Unicode is normalized (NFC) before checking or hashing, so the same password typed
+  on another keyboard still matches.
+- New passwords are screened against passwords leaked in real breaches (Have I Been
+  Pwned) and against common words, keyboard runs and the username.
+- Stored salted and hashed with scrypt. Plain text is only accepted long enough to
+  upgrade old rows.
+"""
+
+import hashlib
+import os
+import unicodedata
+import urllib.request
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -27,8 +41,47 @@ COMMON_WORDS = {
 SEQUENCES = ("0123456789" * 15, "abcdefghijklmnopqrstuvwxyz" * 6, "qwertyuiopasdfghjklzxcvbnm" * 6)
 
 
-def password_problem(password, username=None):
+# Have I Been Pwned's k-anonymity range API: only the first 5 characters of the
+# password's SHA-1 hash leave the server, never the password or its full hash.
+BREACH_API = "https://api.pwnedpasswords.com/range/"
+BREACH_TIMEOUT_SECONDS = 3
+
+
+def normalize(password):
+    """NFC, so "ñ" typed as one character or as "n" plus a tilde is the same password."""
+    return unicodedata.normalize("NFC", password) if password else password
+
+
+def breach_count(password):
+    """How many times this password appears in known breaches: 0 if none, None if unknown.
+
+    Unknown means the check was off (HEALIX_BREACH_CHECK=0) or the service could not be
+    reached; the other rules still apply then, so a network hiccup never blocks anyone.
+    """
+    if os.environ.get("HEALIX_BREACH_CHECK", "1") == "0" or not password:
+        return None
+    digest = hashlib.sha1(normalize(password).encode("utf-8")).hexdigest().upper()
+    prefix, suffix = digest[:5], digest[5:]
+    request = urllib.request.Request(
+        BREACH_API + prefix,
+        # Padding hides how many matches came back, so the reply size says nothing either.
+        headers={"User-Agent": "Healix-school-clinic", "Add-Padding": "true"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=BREACH_TIMEOUT_SECONDS) as response:
+            body = response.read().decode("utf-8")
+    except (OSError, ValueError):
+        return None
+    for line in body.splitlines():
+        candidate, _, count = line.strip().partition(":")
+        if candidate == suffix:
+            return int(count or 0)
+    return 0
+
+
+def password_problem(password, username=None, check_breaches=True):
     """Return why a new password is not acceptable, or None if it is fine."""
+    password = normalize(password)
     if not password or len(password) < MIN_PASSWORD_LENGTH:
         return (f"Use at least {MIN_PASSWORD_LENGTH} characters. "
                 "A short phrase is easy to remember, like four words with spaces.")
@@ -40,6 +93,9 @@ def password_problem(password, username=None):
         return "Leave your username out of your password."
     if len(set(lowered)) < 5 or _is_sequence(lowered) or _only_common_words(lowered):
         return "That password is too easy to guess. Try a phrase only you would think of."
+    if check_breaches and breach_count(password):
+        return ("That password has appeared in a data breach elsewhere, so attackers already "
+                "try it. Choose one you have never used anywhere else.")
     return None
 
 
@@ -61,14 +117,17 @@ def _only_common_words(lowered):
 
 
 def hash_password(password):
-    return generate_password_hash(password)
+    return generate_password_hash(normalize(password))
 
 
 def password_matches(stored, password):
     if not stored or not password:
         return False
     if _is_hashed(stored):
-        return check_password_hash(stored, password)
+        if check_password_hash(stored, normalize(password)):
+            return True
+        # Hashed before passwords were normalized; only differs for some accented text.
+        return normalize(password) != password and check_password_hash(stored, password)
     return stored == password
 
 

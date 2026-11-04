@@ -3,6 +3,7 @@ import { ROLES } from "../roles";
 import StaffDialog from "~/components/staffdialog";
 import { ModalForm, primaryButton, secondaryButton } from "~/components/form";
 import { PasswordField } from "~/components/passwordfield";
+import { TwoStepSettings } from "~/components/mfa";
 import { MIN_PASSWORD_LENGTH, PASSWORD_RULE } from "../passwords";
 import { fullName, lastSignIn } from "~/components/viewstaff";
 import { inlineActionClass } from "~/components/rowactions";
@@ -200,6 +201,7 @@ export default function UserProfile() {
                                     <i className="bi bi-key" aria-hidden="true" /> Change password
                                 </button>
                             </div>
+                            <TwoStepSettings />
                         </Card>
                     </div>
 

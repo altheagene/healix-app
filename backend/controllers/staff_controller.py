@@ -3,9 +3,10 @@
 from flask import Blueprint, g, jsonify, request
 
 from auth import create_token
+from controllers.mfa_controller import create_mfa_token
 from login_throttle import clear_account, record_failure, retry_after
 from passwords import password_matches, password_problem
-from roles import ADMIN, is_known_role
+from roles import ADMIN, is_known_role, mfa_required_for
 from models.staff_model import (
     add_staff,
     find_staff,
@@ -18,6 +19,7 @@ from models.staff_model import (
     end_sessions,
     get_session_staff,
     other_active_admins,
+    public_staff,
     require_password_change,
     set_staff_active,
     username_taken,
@@ -91,8 +93,11 @@ def validate_user_route():
         require_password_change(user["staff_id"])
         user["must_change_password"] = 1
     user["must_change_password"] = bool(user.get("must_change_password"))
-    user.pop("password", None)
-    token_version = user.pop("token_version", 0)
+    token_version = user.get("token_version", 0)
+    if user.get("totp_enabled"):
+        # The password was right; the 6-digit code comes next (controllers/mfa_controller.py).
+        return jsonify({"mfa_required": True, "mfa_token": create_mfa_token(user["staff_id"], token_version)})
+    user = public_staff(user)
     g.audit_actor = {
         "staff_id": user["staff_id"],
         "username": user.get("username"),
@@ -106,7 +111,10 @@ def validate_user_route():
 def me_route():
     """Who the token belongs to and their role right now, so the UI never shows a stale role."""
     me = {key: request.staff[key] for key in ("staff_id", "username", "staff_category_id", "category_name")}
-    me["must_change_password"] = bool(get_session_staff(request.staff["staff_id"])["must_change_password"])
+    session = get_session_staff(request.staff["staff_id"])
+    me["must_change_password"] = bool(session["must_change_password"])
+    # Their role needs two-step sign-in and they haven't set it up: the app shows the setup first.
+    me["mfa_setup_required"] = mfa_required_for(session["staff_category_id"]) and not session["totp_enabled"]
     return jsonify(me)
 
 

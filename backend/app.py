@@ -8,18 +8,21 @@ from roles import permission_error, role_name, unlisted_routes
 from security_headers import add_security_headers
 from errors import register_error_handlers
 from maintenance import run_daily_tasks
-from db.connection import enable_wal
+from db.connection import check_database, enable_wal
 from migrations import run_migrations
 from login_throttle import ensure_throttle_table
 from passwords import upgrade_plaintext_passwords
 from controllers.appointment_controller import appointment_bp
 from controllers.audit_controller import audit_bp
+from controllers.mfa_controller import mfa_bp
 from controllers.inventory_controller import inventory_bp
 from controllers.patient_controller import patient_bp
 from controllers.service_controller import service_bp
 from controllers.staff_controller import staff_bp
 from controllers.visit_controller import visit_bp
+from models.mfa_model import ensure_mfa_table
 from models.staff_model import ensure_session_column, get_session_staff
+from roles import mfa_required_for
 from models.audit_model import (
     action_for,
     ensure_audit_table,
@@ -53,16 +56,21 @@ app.register_blueprint(service_bp)
 app.register_blueprint(staff_bp)
 app.register_blueprint(visit_bp)
 app.register_blueprint(audit_bp)
+app.register_blueprint(mfa_bp)
+check_database()
 enable_wal()
 ensure_session_column()
 run_migrations()
 upgrade_plaintext_passwords()
 ensure_audit_table()
 ensure_throttle_table()
+ensure_mfa_table()
 
-OPEN_PATHS = {"/validateuser"}
+OPEN_PATHS = {"/validateuser", "/verifymfa"}
 # All someone who must choose a new password can do until they have.
 PASSWORD_CHANGE_PATHS = {"/me", "/resetpassword", "/logout"}
+# All someone whose role needs two-step sign-in can do until they have set it up.
+MFA_SETUP_PATHS = PASSWORD_CHANGE_PATHS | {"/mfa/status", "/mfa/setup", "/mfa/enable"}
 for route in unlisted_routes(app.url_map, OPEN_PATHS):
     print("WARNING: no role rule in roles.ROUTE_ROLES, so every role is refused:", route)
 
@@ -98,6 +106,9 @@ def require_token():
     }
     if staff["must_change_password"] and request.path not in PASSWORD_CHANGE_PATHS:
         return jsonify({"error": "Choose a new password first.", "code": "password_change_required"}), 403
+    needs_mfa_setup = mfa_required_for(staff["staff_category_id"]) and not staff["totp_enabled"]
+    if needs_mfa_setup and request.path not in MFA_SETUP_PATHS:
+        return jsonify({"error": "Set up two-step sign-in first.", "code": "mfa_setup_required"}), 403
     denied = permission_error(
         request.staff.get("staff_category_id"),
         request.method,

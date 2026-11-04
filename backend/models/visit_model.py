@@ -1,8 +1,7 @@
 """Visit and medication queries. This file talks to SQLite and does not know about HTTP."""
 
-from sqlite3 import connect
 
-from db.connection import REJECTED_WRITE, database, getprocess
+from db.connection import REJECTED_WRITE, connect, database, getprocess
 from db.dbhelper import checked_columns, deleterecord
 from models.inventory_model import FIRST_TO_EXPIRE, log_movement
 from validation import ValidationError

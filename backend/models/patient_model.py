@@ -1,9 +1,8 @@
 """Patient, allergy, and condition queries. No Flask code lives here."""
 
 from datetime import date, timedelta
-from sqlite3 import Row, connect
 
-from db.connection import REJECTED_WRITE, database, getprocess, studentdb
+from db.connection import REJECTED_WRITE, Row, connect, database, getprocess, studentdb
 from db.dbhelper import addrecord, checked_columns, deletemedical, updaterecord
 from school import BASIC_EDUCATION, STAGES
 

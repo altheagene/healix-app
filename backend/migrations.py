@@ -41,6 +41,12 @@ COLUMNS = [
     # Set when an admin chooses someone's password, or theirs is weaker than the rules
     # now allow: they pick their own before they can do anything else.
     ("staff", "must_change_password", "INTEGER NOT NULL DEFAULT 0"),
+    # Two-step sign-in (models/mfa_model.py). The pending secret is one being set up
+    # and not yet confirmed; the last step stops a code being used twice.
+    ("staff", "totp_secret", "TEXT"),
+    ("staff", "totp_pending_secret", "TEXT"),
+    ("staff", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+    ("staff", "totp_last_step", "INTEGER"),
 ]
 
 

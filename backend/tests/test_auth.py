@@ -126,7 +126,7 @@ def test_new_staff_needs_a_strong_password(client, headers):
 
 def test_me_reports_the_current_role(client, headers, db):
     h = headers("doctor")
-    assert client.get("/me", headers=h).json == {"staff_id": 3, "username": "doctor", "staff_category_id": 3, "category_name": "Doctor", "must_change_password": False}
+    assert client.get("/me", headers=h).json == {"staff_id": 3, "username": "doctor", "staff_category_id": 3, "category_name": "Doctor", "must_change_password": False, "mfa_setup_required": False}
     db.execute("UPDATE staff SET staff_category_id = 4 WHERE username = 'doctor'")
     db.commit()
     assert client.get("/me", headers=h).json["category_name"] == "Admin"

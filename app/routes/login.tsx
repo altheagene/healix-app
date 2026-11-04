@@ -3,6 +3,7 @@ import Logo from "~/components/logo";
 import { ADMIN_ROLE_ID } from "../roles";
 import React from 'react'
 import { Field, FormError, inputClass } from "~/components/form";
+import { MfaCodeStep } from "~/components/mfa";
 
 /** The sign-in page, in the landing page's style: a lime panel beside the form. */
 export default function LoginPage(props: { validate: () => void; onBack?: () => void; setFlash?: () => void }) {
@@ -11,6 +12,19 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState('');
   const [signingIn, setSigningIn] = React.useState(false);
+  // Set once the password is right for an account with two-step sign-in: the code comes next.
+  const [mfaToken, setMfaToken] = React.useState('');
+
+  function finishSignIn(result: { token: string; user: Record<string, any> }) {
+    localStorage.setItem('token', result.token);
+    localStorage.setItem('userid', result.user.staff_id);
+    const isAdmin = result.user.staff_category_id == ADMIN_ROLE_ID
+    localStorage.setItem('admin', isAdmin.toString())
+    localStorage.setItem('role', result.user.category_name)
+    if (result.user.must_change_password) localStorage.setItem('mustChangePassword', 'true')
+    else localStorage.removeItem('mustChangePassword')
+    props.validate();
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -24,17 +38,12 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
         body: JSON.stringify({ username, password })
       });
       const result = await response.json();
-      if (response.ok && result.token) {
-        localStorage.setItem('token', result.token);
-        localStorage.setItem('userid', result.user.staff_id);
-        const isAdmin = result.user.staff_category_id == ADMIN_ROLE_ID
-        localStorage.setItem('admin', isAdmin.toString())
-        localStorage.setItem('role', result.user.category_name)
-        if (result.user.must_change_password) localStorage.setItem('mustChangePassword', 'true')
-        else localStorage.removeItem('mustChangePassword')
-        props.validate();
+      if (response.ok && result.mfa_required) {
+        setMfaToken(result.mfa_token);
+        setPassword('');
         return;
       }
+      if (response.ok && result.token) return finishSignIn(result);
       // The server explains throttling and switched-off accounts; otherwise keep it vague.
       setError(result.error || 'Invalid username or password.');
     } catch {
@@ -62,8 +71,14 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
           </div>
 
           <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
-            <h1 className="m-0 text-[2.2rem] font-medium leading-tight tracking-tight">Welcome back</h1>
-            <p className="m-0 mt-2 text-sm text-sage-600">Sign in with the account your clinic admin gave you.</p>
+            <h1 className="m-0 text-[2.2rem] font-medium leading-tight tracking-tight">{mfaToken ? "One more step" : "Welcome back"}</h1>
+            <p className="m-0 mt-2 text-sm text-sage-600">
+              {mfaToken ? "Your account uses two-step sign-in." : "Sign in with the account your clinic admin gave you."}
+            </p>
+
+            {mfaToken ? (
+              <MfaCodeStep mfaToken={mfaToken} onSignedIn={finishSignIn} onBack={() => setMfaToken('')} />
+            ) : (<>
 
             {/* A real form, so Enter submits and password managers recognise it. */}
             <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-4">
@@ -95,6 +110,7 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
               <i className="bi bi-key mr-1.5 text-sage-500" aria-hidden="true" />
               Forgot your password? Ask your clinic admin to reset it from the Staff page.
             </p>
+            </>)}
           </div>
 
           <p className="m-0 text-center text-xs text-sage-400">Healix is for clinic staff. Students and parents don't sign in.</p>

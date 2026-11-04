@@ -6,12 +6,21 @@ from passwords import hash_password
 from roles import ROLES, role_name
 
 
+# Never sent to the browser.
+SECRET_COLUMNS = ("password", "token_version", "totp_secret", "totp_pending_secret", "totp_last_step")
+
+
+def public_staff(row):
+    """A staff row without its secrets; says whether two-step sign-in is on instead."""
+    row = dict(row)
+    row["mfa_enabled"] = bool(row.pop("totp_enabled", 0))
+    for column in SECRET_COLUMNS:
+        row.pop(column, None)
+    return row
+
+
 def find_staff(staff_id):
-    rows = getrecord("staff", staff_id=staff_id)
-    for row in rows:
-        row.pop("password", None)
-        row.pop("token_version", None)
-    return rows
+    return [public_staff(row) for row in getrecord("staff", staff_id=staff_id)]
 
 
 def list_staff_categories():
@@ -84,7 +93,7 @@ def ensure_session_column():
 def get_session_staff(staff_id):
     """The signed-in staff member, or None. A switched-off account has no session."""
     rows = getprocess(
-        "SELECT staff_id, username, staff_category_id, token_version, must_change_password FROM staff"
+        "SELECT staff_id, username, staff_category_id, token_version, must_change_password, totp_enabled FROM staff"
         " WHERE staff_id = ? AND coalesce(is_active, 1) = 1",
         [staff_id],
     )

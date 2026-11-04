@@ -5,6 +5,8 @@ export const API_ERROR_EVENT = "api-error";
 export const API_ACTIVITY_EVENT = "api-activity";
 // Fired when the server says this person must choose a new password before anything else.
 export const PASSWORD_CHANGE_EVENT = "password-change-required";
+// Fired when the server says this person's role needs two-step sign-in set up first.
+export const MFA_SETUP_EVENT = "mfa-setup-required";
 let readsInFlight = 0;
 
 function trackRead(change: number) {
@@ -50,6 +52,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   if (response.status === 403) {
     const body = await response.clone().json().catch(() => null);
     if (body?.code === "password_change_required") window.dispatchEvent(new Event(PASSWORD_CHANGE_EVENT));
+    if (body?.code === "mfa_setup_required") window.dispatchEvent(new Event(MFA_SETUP_EVENT));
   }
 
   if (response.status === 401 && path !== "/validateuser") {

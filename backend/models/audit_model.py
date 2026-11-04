@@ -3,9 +3,8 @@
 import json
 from datetime import datetime, timezone
 
-from sqlite3 import connect
 
-from db.connection import database, getprocess
+from db.connection import connect, database, getprocess
 
 SENSITIVE_KEYS = {
     "password",
@@ -20,6 +19,11 @@ SKIP_PATHS = set()
 
 ACTION_BY_PATH = {
     "/validateuser": "login",
+    "/verifymfa": "login_code",
+    "/mfa/enable": "mfa_turn_on",
+    "/mfa/disable": "mfa_turn_off",
+    "/mfa/recoverycodes": "mfa_new_recovery_codes",
+    "/adminresetmfa": "mfa_reset_by_admin",
     "/setstaffactive": "staff_active_change",
     "/getclinicreport": "clinic_report_view",
     "/logout": "logout",
