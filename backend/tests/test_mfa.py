@@ -9,7 +9,7 @@ import pytest
 
 import passwords
 import totp
-from conftest import MFA_SECRET, PASSWORD, current_code
+from conftest import MFA_SECRET, PASSWORD, current_code, take_session
 
 
 def _password_step(client, username):
@@ -31,7 +31,7 @@ def test_a_password_alone_opens_nothing_for_an_admin(client):
 def test_the_code_finishes_signing_in_and_works_once(client):
     step = _password_step(client, "admin")
     done = client.post("/verifymfa", json={"mfa_token": step["mfa_token"], "code": current_code()})
-    assert done.status_code == 200 and done.json["token"]
+    assert done.status_code == 200 and take_session(client)
     assert "totp_secret" not in done.json["user"] and done.json["user"]["mfa_enabled"] is True
     again = client.post("/verifymfa", json={"mfa_token": _password_step(client, "admin")["mfa_token"], "code": current_code()})
     assert again.status_code == 400
@@ -44,19 +44,21 @@ def test_wrong_codes_are_throttled(client):
 
 
 def test_setting_it_up_and_using_a_recovery_code(client, headers, login, db):
-    h = headers("nurse")
+    h = headers("staff")
     assert client.get("/mfa/status", headers=h).json == {"enabled": False, "required": False, "recovery_codes_left": 0}
     secret = client.post("/mfa/setup", headers=h).json["secret"]
     assert client.post("/mfa/enable", headers=h, json={"code": "123456"}).status_code == 400
     enabled = client.post("/mfa/enable", headers=h, json={"code": totp.code_at(secret, int(time.time() // 30))}).json
     codes = enabled["recovery_codes"]
+    take_session(client)  # the fresh session for this browser; the old Bearer one has ended
     assert len(codes) == 10
     assert client.get("/getallservices", headers=h).status_code == 401  # other sessions ended
 
-    token = _password_step(client, "nurse")["mfa_token"]
+    token = _password_step(client, "staff")["mfa_token"]
     used = client.post("/verifymfa", json={"mfa_token": token, "code": codes[0].upper()})
     assert used.status_code == 200 and used.json["recovery_codes_left"] == 9
-    token = _password_step(client, "nurse")["mfa_token"]
+    take_session(client)
+    token = _password_step(client, "staff")["mfa_token"]
     assert client.post("/verifymfa", json={"mfa_token": token, "code": codes[0]}).status_code == 400
     stored = [row[0] for row in db.execute("SELECT code_hash FROM mfa_recovery_codes")]
     assert codes[1].replace("-", "") not in " ".join(stored)
@@ -94,8 +96,8 @@ def test_unicode_passwords_match_however_typed(client, headers):
     decomposed = unicodedata.normalize("NFD", composed)
     assert composed != decomposed
     body = {"current_password": PASSWORD, "new_password": decomposed}
-    assert client.post("/resetpassword", headers=headers("nurse"), json=body).json["success"] is True
-    assert client.post("/validateuser", json={"username": "nurse", "password": composed}).status_code == 200
+    assert client.post("/resetpassword", headers=headers("staff"), json=body).json["success"] is True
+    assert client.post("/validateuser", json={"username": "staff", "password": composed}).status_code == 200
 
 
 def _fake_breach_service(monkeypatch, password, count):
@@ -130,9 +132,9 @@ def test_an_unreachable_breach_service_does_not_block_anyone(monkeypatch):
 
 def test_a_password_found_in_a_breach_must_be_replaced_at_sign_in(client, monkeypatch, db):
     _fake_breach_service(monkeypatch, PASSWORD, 3)
-    response = client.post("/validateuser", json={"username": "nurse", "password": PASSWORD})
+    response = client.post("/validateuser", json={"username": "staff", "password": PASSWORD})
     assert response.json["user"]["must_change_password"] is True
-    assert db.execute("SELECT must_change_password FROM staff WHERE username = 'nurse'").fetchone()[0] == 1
+    assert db.execute("SELECT must_change_password FROM staff WHERE username = 'staff'").fetchone()[0] == 1
 
 
 @pytest.mark.parametrize("bad", ["", "12345", "abcdef", None])

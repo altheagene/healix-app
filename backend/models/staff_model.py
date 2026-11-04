@@ -49,7 +49,7 @@ def list_staff_with_categories():
             s.is_active,
             -- The audit log is kept in UTC; the page shows the clinic's own time.
             (SELECT datetime(MAX(a.created_at), 'localtime') FROM audit_logs a
-             WHERE a.staff_id = s.staff_id AND a.action = 'login') AS last_login
+             WHERE a.staff_id = s.staff_id AND a.action IN ('login', 'login_code')) AS last_login
             FROM staff s
             ORDER BY s.is_active DESC, lower(s.last_name), lower(s.first_name)
             """

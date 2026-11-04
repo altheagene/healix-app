@@ -11,7 +11,7 @@ from flask import Blueprint, g, jsonify, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import totp
-from auth import SECRET, create_token
+from auth import SECRET, create_token, set_session_cookie
 from login_throttle import clear_account, record_failure, retry_after
 from models import mfa_model
 from models.staff_model import end_sessions, find_staff, get_staff_password, get_session_staff
@@ -54,6 +54,8 @@ def verify_mfa_route():
     staff = get_session_staff(claims.get("staff_id"))
     if not staff or staff["token_version"] != claims.get("v"):
         return json_error("Sign in again.", 400)
+    # So wrong codes and lockouts are logged against this account.
+    g.audit_actor = {"staff_id": staff["staff_id"], "username": staff["username"]}
     throttle_key = f"mfa:{staff['staff_id']}"
     wait = retry_after(throttle_key, request.remote_addr)
     if wait:
@@ -70,11 +72,8 @@ def verify_mfa_route():
     g.audit_actor = {
         "staff_id": user["staff_id"], "username": user.get("username"), "category_name": user["category_name"],
     }
-    return jsonify({
-        "token": create_token(staff["staff_id"], staff["token_version"]),
-        "user": user,
-        "recovery_codes_left": mfa_model.recovery_codes_left(staff["staff_id"]),
-    })
+    response = jsonify({"user": user, "recovery_codes_left": mfa_model.recovery_codes_left(staff["staff_id"])})
+    return set_session_cookie(response, create_token(staff["staff_id"], staff["token_version"]))
 
 
 @mfa_bp.route("/mfa/status", methods=["GET"])
@@ -109,11 +108,8 @@ def mfa_enable_route():
     mfa_model.turn_on(staff_id, pending, step)
     # Signed-in elsewhere with the password only: those sessions end now.
     end_sessions(staff_id)
-    return jsonify({
-        "success": True,
-        "token": create_token(staff_id, get_session_staff(staff_id)["token_version"]),
-        "recovery_codes": mfa_model.new_recovery_codes(staff_id),
-    })
+    response = jsonify({"success": True, "recovery_codes": mfa_model.new_recovery_codes(staff_id)})
+    return set_session_cookie(response, create_token(staff_id, get_session_staff(staff_id)["token_version"]))
 
 
 def _password_confirmed():

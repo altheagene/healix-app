@@ -6,6 +6,7 @@ import pytest
 
 import app as app_module
 import auth
+from conftest import take_session
 from passwords import password_problem
 
 
@@ -31,10 +32,10 @@ def _must_change(db, username):
 
 
 def test_after_an_admin_reset_they_choose_their_own(client, headers, login, db):
-    client.post("/adminresetpassword", headers=headers("admin"), json={"staff_id": 2, "new_password": "temporary-phrase-77"})
-    response = client.post("/validateuser", json={"username": "nurse", "password": "temporary-phrase-77"})
+    client.post("/adminresetpassword", headers=headers("admin"), json={"staff_id": 1, "new_password": "temporary-phrase-77"})
+    response = client.post("/validateuser", json={"username": "staff", "password": "temporary-phrase-77"})
     assert response.json["user"]["must_change_password"] is True
-    h = {"Authorization": "Bearer " + response.json["token"]}
+    h = {"Authorization": "Bearer " + take_session(client)}
 
     blocked = client.get("/getallservices", headers=h)
     assert blocked.status_code == 403 and blocked.json["code"] == "password_change_required"
@@ -45,9 +46,10 @@ def test_after_an_admin_reset_they_choose_their_own(client, headers, login, db):
 
     changed = client.post("/resetpassword", headers=h,
                           json={"current_password": "temporary-phrase-77", "new_password": "my own quiet phrase"})
-    fresh = {"Authorization": "Bearer " + changed.json["token"]}
+    assert changed.json == {"success": True}
+    fresh = {"Authorization": "Bearer " + take_session(client)}
     assert client.get("/getallservices", headers=fresh).status_code == 200
-    assert _must_change(db, "nurse") == 0
+    assert _must_change(db, "staff") == 0
 
 
 def test_new_staff_choose_their_own_at_first_sign_in(client, headers, db):
@@ -59,12 +61,12 @@ def test_new_staff_choose_their_own_at_first_sign_in(client, headers, db):
 
 def test_an_old_short_password_works_once_then_must_be_replaced(client, db):
     from passwords import hash_password
-    db.execute("UPDATE staff SET password = ? WHERE username = 'nurse'", [hash_password("oldpass1")])
+    db.execute("UPDATE staff SET password = ? WHERE username = 'staff'", [hash_password("oldpass1")])
     db.commit()
-    response = client.post("/validateuser", json={"username": "nurse", "password": "oldpass1"})
+    response = client.post("/validateuser", json={"username": "staff", "password": "oldpass1"})
     assert response.status_code == 200
     assert response.json["user"]["must_change_password"] is True
-    assert _must_change(db, "nurse") == 1
+    assert _must_change(db, "staff") == 1
 
 
 def test_a_busy_session_gets_a_fresh_token(client, headers, monkeypatch):

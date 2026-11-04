@@ -3,7 +3,16 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 import os
 
-from auth import REFRESH_AFTER, BadSignature, SignatureExpired, create_token, read_token
+from auth import (
+    REFRESH_AFTER,
+    SESSION_COOKIE,
+    BadSignature,
+    SignatureExpired,
+    create_token,
+    read_token,
+    set_session_cookie,
+)
+from proxy_guard import check_proxy
 from roles import permission_error, role_name, unlisted_routes
 from security_headers import add_security_headers
 from errors import register_error_handlers
@@ -47,6 +56,8 @@ if os.environ.get("HEALIX_TRUST_PROXY") == "1":
 CORS(app, origins=ALLOWED_ORIGINS, allow_headers=["Content-Type", "Authorization"],
      expose_headers=["X-Healix-Token"])
 app.after_request(add_security_headers)
+# Before everything else, so the client address is right for the throttle and audit log.
+app.before_request(check_proxy)
 register_error_handlers(app)
 app.before_request(run_daily_tasks)
 app.register_blueprint(appointment_bp)
@@ -66,7 +77,9 @@ ensure_audit_table()
 ensure_throttle_table()
 ensure_mfa_table()
 
-OPEN_PATHS = {"/validateuser", "/verifymfa"}
+OPEN_PATHS = {"/validateuser", "/verifymfa", "/signout"}
+# Reads don't change anything, so only writes need the CSRF header.
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # All someone who must choose a new password can do until they have.
 PASSWORD_CHANGE_PATHS = {"/me", "/resetpassword", "/logout"}
 # All someone whose role needs two-step sign-in can do until they have set it up.
@@ -80,12 +93,20 @@ def require_token():
     if request.method == "OPTIONS" or request.path in OPEN_PATHS:
         return None
 
-    header = request.headers.get("Authorization", "")
-    if not header.startswith("Bearer "):
+    token = request.cookies.get(SESSION_COOKIE)
+    g.cookie_session = bool(token)
+    if not token:
+        header = request.headers.get("Authorization", "")
+        token = header.removeprefix("Bearer ").strip() if header.startswith("Bearer ") else ""
+    if not token:
         return jsonify({"error": "Missing token"}), 401
+    # The browser sends the cookie by itself, even on a request another site set up;
+    # only Healix's own pages add this header.
+    if g.cookie_session and request.method not in SAFE_METHODS and request.headers.get("X-Healix-CSRF") != "1":
+        return jsonify({"error": "This request did not come from Healix."}), 403
 
     try:
-        claims, age = read_token(header.removeprefix("Bearer ").strip())
+        claims, age = read_token(token)
     except SignatureExpired:
         return jsonify({"error": "Token expired"}), 401
     except BadSignature:
@@ -122,7 +143,10 @@ def require_token():
 def refresh_token(response):
     fresh = getattr(g, "fresh_token", None)
     if fresh and response.status_code < 400:
-        response.headers["X-Healix-Token"] = fresh
+        if getattr(g, "cookie_session", False):
+            set_session_cookie(response, fresh)
+        else:
+            response.headers["X-Healix-Token"] = fresh
     return response
 
 
@@ -145,11 +169,15 @@ def record_audit(response):
             body = request.get_json(silent=True) or {}
             username = body.get("username")
 
+        action = action_for(request.path, request.method, response.status_code)
+        if action in ("login_throttled", "login_code_throttled"):
+            # Shows up in the server log (Railway), as well as on the admin dashboard.
+            print(f"SECURITY: {action} for {username or '(unknown)'} from {request.remote_addr}", flush=True)
         write_audit_log(
             staff_id=actor.get("staff_id"),
             username=username,
             role_name=actor.get("category_name") or actor.get("role_name"),
-            action=action_for(request.path, request.method, response.status_code),
+            action=action,
             resource=resource_for(request.path),
             method=request.method,
             path=request.path,

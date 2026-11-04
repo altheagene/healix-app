@@ -14,8 +14,12 @@ function trackRead(change: number) {
   window.dispatchEvent(new CustomEvent(API_ACTIVITY_EVENT, { detail: readsInFlight }));
 }
 
+// Only Healix's own pages send this; the server refuses cookie-signed writes without it.
+const CSRF_HEADER = { "X-Healix-CSRF": "1" };
+
 /**
- * Calls the API with the login token.
+ * Calls the API. The session rides along in an HttpOnly cookie the server sets, which
+ * page scripts cannot read, so nothing here ever touches the login token.
  *
  * When the server fails (5xx) or cannot be reached, this announces it with an
  * API_ERROR_EVENT, which the app shows as a banner, and hands the page the same safe
@@ -24,11 +28,7 @@ function trackRead(change: number) {
  */
 export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers || {});
-  const token = localStorage.getItem("token");
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  headers.set("X-Healix-CSRF", "1");
 
   const isRead = !options.method || options.method.toUpperCase() === "GET";
   let response: Response;
@@ -37,17 +37,13 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
+      credentials: "same-origin",
     });
   } catch {
     return failed(options, 503, "Can't reach the clinic server. Check your connection and try again.");
   } finally {
     if (isRead) trackRead(-1);
   }
-
-  // A session in use is re-signed now and then (backend/auth.py), so it does not time out
-  // while someone works. Ignored once signed out, so a late reply can't sign them back in.
-  const fresh = response.headers.get("X-Healix-Token");
-  if (fresh && localStorage.getItem("token")) localStorage.setItem("token", fresh);
 
   if (response.status === 403) {
     const body = await response.clone().json().catch(() => null);
@@ -56,7 +52,6 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   }
 
   if (response.status === 401 && path !== "/validateuser") {
-    localStorage.removeItem("token");
     localStorage.setItem("loggedIn", "false");
     window.dispatchEvent(new Event("auth-expired"));
   }
@@ -71,12 +66,10 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
 
 /** Tells the server this session is still in use, without the loading bar or error banner. */
 export function keepAlive() {
-  const token = localStorage.getItem("token");
-  if (!token) return;
-  fetch(`${API_BASE_URL}/me`, { headers: { Authorization: `Bearer ${token}` } })
+  if (localStorage.getItem("loggedIn") !== "true") return;
+  // The server re-signs the session cookie on its reply, so it does not time out.
+  fetch(`${API_BASE_URL}/me`, { headers: CSRF_HEADER, credentials: "same-origin" })
     .then(response => {
-      const fresh = response.headers.get("X-Healix-Token");
-      if (fresh && localStorage.getItem("token")) localStorage.setItem("token", fresh);
       if (response.status === 401) window.dispatchEvent(new Event("auth-expired"));
     })
     .catch(() => { /* offline for now; the next request will say so */ });

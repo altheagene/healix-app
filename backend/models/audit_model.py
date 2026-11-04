@@ -155,6 +155,11 @@ def action_for(path, method, status_code):
         return "login_failed"
     if status_code == 429 and path == "/validateuser":
         return "login_throttled"
+    # A wrong code means the password was right: worth knowing about.
+    if status_code == 400 and path == "/verifymfa":
+        return "login_code_failed"
+    if status_code == 429 and path == "/verifymfa":
+        return "login_code_throttled"
     if status_code == 403:
         return "access_denied"
     if status_code == 401:
@@ -306,7 +311,7 @@ def list_audit_logs(from_date=None, to_date=None, staff_id=None, action=None, li
 
 
 # Failed sign-ins have no staff_id yet, so they are matched on the username typed.
-_FAILED_SIGN_IN = ("login_failed", "login_throttled")
+_FAILED_SIGN_IN = ("login_failed", "login_throttled", "login_code_failed", "login_code_throttled")
 
 
 def list_my_activity(staff_id, username, limit=10):
@@ -320,7 +325,7 @@ def list_my_activity(staff_id, username, limit=10):
         SELECT audit_id, created_at, action, resource, success
         FROM audit_logs
         WHERE (staff_id = ? AND method = 'POST' AND success = 1)
-           OR (username = ? AND action IN (?, ?))
+           OR (username = ? AND action IN (?, ?, ?, ?))
         ORDER BY audit_id DESC
         LIMIT ?
         """,

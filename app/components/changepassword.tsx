@@ -31,7 +31,6 @@ export default function ChangePasswordScreen({ onDone, onSignOut }: { onDone: ()
             })
             const result = await response.json().catch(() => ({}))
             if (!response.ok || !result.success) return setError(result.error || "Could not change your password.")
-            if (result.token) localStorage.setItem("token", result.token)
             notify("Password changed. You're all set.")
             onDone()
         } finally {

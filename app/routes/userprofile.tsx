@@ -71,8 +71,7 @@ export default function UserProfile() {
                 setResetError(result.error || "Could not reset your password.");
                 return;
             }
-            // The server signs out other sessions and sends this one a fresh token.
-            if (result.token) localStorage.setItem("token", result.token);
+            // The server signs out other sessions and gives this one a fresh cookie.
             setShowReset(false);
             notify("Password changed. Other devices have been signed out.");
         } catch {

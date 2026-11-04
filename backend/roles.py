@@ -17,9 +17,8 @@ CLINICIANS = frozenset({NURSE, DOCTOR, ADMIN})
 ADMINS = frozenset({ADMIN})
 
 # Roles that must use two-step sign-in (NIST SP 800-63B AAL2): admins can change anyone's
-# access and doctors sign off on care. Everyone else may turn it on in their profile.
-# Add NURSE or STAFF here to require it of them too.
-MFA_REQUIRED_ROLES = frozenset({ADMIN, DOCTOR})
+# access, and doctors and nurses open health records. Staff may turn it on in their profile.
+MFA_REQUIRED_ROLES = frozenset({ADMIN, DOCTOR, NURSE})
 
 _EVERYONE_GET = (
     "/clinic_visits", "/download/appointmentlogs", "/download/appointments",
@@ -37,7 +36,7 @@ _EVERYONE_POST = (
     "/addallergies", "/addappointment", "/addconditions",
     "/addnewallergy", "/addnewcondition", "/addpatient", "/addpatientallergies",
     "/addpatientconditions", "/addservice", "/deletepatientallergies",
-    "/deletepatientconditions", "/logout", "/resetpassword",
+    "/deletepatientconditions", "/logout", "/signout", "/resetpassword",
     "/mfa/setup", "/mfa/enable", "/mfa/disable", "/mfa/recoverycodes",
     "/updateappointment", "/updateappointmentdetails",
     "/updatepatient", "/updatestaff",
@@ -73,6 +72,7 @@ ROUTE_ROLES = {
     ("POST", "/adminresetmfa"): ADMINS,
     ("POST", "/setstaffactive"): ADMINS,
     ("GET", "/getauditlogs"): ADMINS,
+    ("GET", "/securityalerts"): ADMINS,
 }
 
 

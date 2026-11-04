@@ -18,5 +18,7 @@ export default [
     route('addnewpatient', 'routes/addnewpatient.tsx'),
     route('others', 'routes/others.tsx'),
     route('records', 'routes/records.tsx'),
-    route('profile', 'routes/userprofile.tsx')
+    route('profile', 'routes/userprofile.tsx'),
+    // Passes requests on to the Healix API, so the session cookie stays on this site.
+    route("api/*", "routes/api.ts"),
 ] satisfies RouteConfig;

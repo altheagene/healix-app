@@ -1,6 +1,7 @@
 import { apiFetch } from "../api";
 import React from "react";
 import { useNavigate } from "react-router";
+import SecurityAlerts from "../components/securityalerts";
 
 const HOURS = [9, 10, 11, 12, 13, 14]
 const DAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -185,6 +186,8 @@ export default function Dashboard() {
                     />
                 </form>
             </div>
+
+            <SecurityAlerts />
 
             <div className="grid gap-8 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.9fr)]">
                 <div className="flex flex-col gap-3">

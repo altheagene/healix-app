@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 import auth
-from conftest import BACKEND
+from conftest import BACKEND, take_session
 
 
 def test_server_refuses_to_start_without_secret():
@@ -17,15 +17,16 @@ def test_server_refuses_to_start_without_secret():
 
 
 def test_login_returns_token_without_secrets(client):
-    response = client.post("/validateuser", json={"username": "nurse", "password": "correct-horse-1"})
+    response = client.post("/validateuser", json={"username": "staff", "password": "correct-horse-1"})
     assert response.status_code == 200
-    assert response.json["token"]
+    assert "token" not in response.json  # it is in the HttpOnly cookie, out of page scripts' reach
+    assert take_session(client)
     assert "password" not in response.json["user"]
     assert "token_version" not in response.json["user"]
 
 
 def test_wrong_password_is_refused(client):
-    response = client.post("/validateuser", json={"username": "nurse", "password": "nope"})
+    response = client.post("/validateuser", json={"username": "staff", "password": "nope"})
     assert response.status_code == 401
 
 
@@ -35,11 +36,11 @@ def test_missing_token_is_refused(client):
 
 def test_repeated_failed_logins_are_throttled(client):
     codes = [
-        client.post("/validateuser", json={"username": "nurse", "password": "nope"}).status_code
+        client.post("/validateuser", json={"username": "staff", "password": "nope"}).status_code
         for _ in range(6)
     ]
     assert codes == [401] * 5 + [429]
-    blocked = client.post("/validateuser", json={"username": "nurse", "password": "correct-horse-1"})
+    blocked = client.post("/validateuser", json={"username": "staff", "password": "correct-horse-1"})
     assert blocked.status_code == 429
     assert int(blocked.headers["Retry-After"]) > 0
 
@@ -48,15 +49,15 @@ def test_throttle_ignores_spoofed_forwarded_for(client):
     for i in range(5):
         client.post(
             "/validateuser",
-            json={"username": "nurse", "password": "nope"},
+            json={"username": "staff", "password": "nope"},
             headers={"X-Forwarded-For": f"10.0.0.{i}"},
         )
-    response = client.post("/validateuser", json={"username": "nurse", "password": "nope"})
+    response = client.post("/validateuser", json={"username": "staff", "password": "nope"})
     assert response.status_code == 429
 
 
 def test_logout_ends_the_session(client, headers):
-    h = headers("nurse")
+    h = headers("staff")
     assert client.post("/logout", headers=h).json == {"success": True}
     assert client.get("/getallservices", headers=h).status_code == 401
 
@@ -111,7 +112,7 @@ def test_only_admin_can_reset_someone_elses_password(client, headers):
 
 def test_weak_passwords_are_refused(client, headers):
     admin = headers("admin")
-    for weak in ("short1", "password123", "nurse"):
+    for weak in ("short1", "password123", "staff"):
         response = client.post("/adminresetpassword", headers=admin, json={"staff_id": 2, "new_password": weak})
         assert response.status_code == 400, weak
 

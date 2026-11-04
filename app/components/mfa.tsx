@@ -31,7 +31,7 @@ export function CodeInput({ id, value, onChange, recovery = false }: {
 /** Sign-in, step two. `onSignedIn` gets the same answer a password-only sign-in gives. */
 export function MfaCodeStep({ mfaToken, onSignedIn, onBack }: {
     mfaToken: string
-    onSignedIn: (result: { token: string; user: Record<string, unknown>; recovery_codes_left: number }) => void
+    onSignedIn: (result: { user: Record<string, unknown>; recovery_codes_left: number }) => void
     onBack: () => void
 }) {
     const [code, setCode] = React.useState("")
@@ -51,7 +51,7 @@ export function MfaCodeStep({ mfaToken, onSignedIn, onBack }: {
                 body: JSON.stringify({ mfa_token: mfaToken, code }),
             })
             const result = await response.json().catch(() => ({}))
-            if (response.ok && result.token) {
+            if (response.ok && result.user) {
                 if (recovery) notify(`Recovery code used. ${result.recovery_codes_left} left; make new ones in My Profile.`)
                 return onSignedIn(result)
             }
@@ -126,8 +126,8 @@ export function MfaSetup({ onDone, onCancel }: { onDone: () => void; onCancel?: 
             })
             const result = await response.json().catch(() => ({}))
             if (!response.ok || !result.success) return setError(result.error || "Could not turn it on.")
-            // Other sessions, signed in with the password only, have just ended; this one carries on.
-            if (result.token) localStorage.setItem("token", result.token)
+            // Other sessions, signed in with the password only, have just ended; this one
+            // carries on with the fresh cookie the server sent.
             setCodes(result.recovery_codes)
         } finally {
             setSaving(false)

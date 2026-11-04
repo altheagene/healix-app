@@ -2,7 +2,7 @@
 
 from flask import Blueprint, g, jsonify, request
 
-from auth import create_token
+from auth import clear_session_cookie, create_token, set_session_cookie
 from controllers.mfa_controller import create_mfa_token
 from login_throttle import clear_account, record_failure, retry_after
 from passwords import password_matches, password_problem
@@ -103,8 +103,7 @@ def validate_user_route():
         "username": user.get("username"),
         "category_name": user.get("category_name"),
     }
-    token = create_token(user["staff_id"], token_version)
-    return jsonify({"token": token, "user": user})
+    return set_session_cookie(jsonify({"user": user}), create_token(user["staff_id"], token_version))
 
 
 @staff_bp.route("/me", methods=["GET"])
@@ -121,7 +120,14 @@ def me_route():
 @staff_bp.route("/logout", methods=["POST"])
 def logout_route():
     # Ends every session this staff member has open, on all devices.
-    return json_success(end_sessions(request.staff["staff_id"]))
+    return clear_session_cookie(json_success(end_sessions(request.staff["staff_id"])))
+
+
+@staff_bp.route("/signout", methods=["POST"])
+def signout_route():
+    """Signs out this browser only (after being idle); other devices carry on.
+    Page scripts cannot clear an HttpOnly cookie themselves, so the server does it."""
+    return clear_session_cookie(json_success(True))
 
 
 @staff_bp.route("/addstaff", methods=["POST"])
@@ -228,7 +234,7 @@ def reset_password_route():
     # Sign out other devices that may know the old password, and keep this one signed in.
     end_sessions(staff_id)
     token = create_token(staff_id, get_session_staff(staff_id)["token_version"])
-    return jsonify({"success": True, "token": token})
+    return set_session_cookie(jsonify({"success": True}), token)
 
 
 @staff_bp.route("/adminresetpassword", methods=["POST"])

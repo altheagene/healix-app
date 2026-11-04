@@ -15,8 +15,8 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
   // Set once the password is right for an account with two-step sign-in: the code comes next.
   const [mfaToken, setMfaToken] = React.useState('');
 
-  function finishSignIn(result: { token: string; user: Record<string, any> }) {
-    localStorage.setItem('token', result.token);
+  // The server has set the session cookie; this keeps only what the pages show.
+  function finishSignIn(result: { user: Record<string, any> }) {
     localStorage.setItem('userid', result.user.staff_id);
     const isAdmin = result.user.staff_category_id == ADMIN_ROLE_ID
     localStorage.setItem('admin', isAdmin.toString())
@@ -43,7 +43,7 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
         setPassword('');
         return;
       }
-      if (response.ok && result.token) return finishSignIn(result);
+      if (response.ok && result.user) return finishSignIn(result);
       // The server explains throttling and switched-off accounts; otherwise keep it vague.
       setError(result.error || 'Invalid username or password.');
     } catch {

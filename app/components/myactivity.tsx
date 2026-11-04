@@ -9,6 +9,8 @@ import { inlineActionClass } from "./rowactions";
 
 type Activity = { audit_id: number; created_at: string; action: string; resource: string | null; success: number };
 
+const WARNINGS = new Set(["login_failed", "login_throttled", "login_code_failed", "login_code_throttled"]);
+
 const LABELS: Record<string, [string, string]> = {
     login: ["Signed in", "bi-box-arrow-in-right"],
     logout: ["Signed out", "bi-box-arrow-right"],
@@ -16,6 +18,8 @@ const LABELS: Record<string, [string, string]> = {
     login_throttled: ["Sign-in blocked after too many tries", "bi-shield-exclamation"],
     password_reset: ["Changed your password", "bi-key"],
     login_code: ["Entered a two-step sign-in code", "bi-phone"],
+    login_code_failed: ["Wrong two-step code after your correct password", "bi-shield-exclamation"],
+    login_code_throttled: ["Two-step sign-in blocked after too many wrong codes", "bi-shield-exclamation"],
     mfa_turn_on: ["Turned on two-step sign-in", "bi-shield-check"],
     mfa_turn_off: ["Turned off two-step sign-in", "bi-shield-x"],
     mfa_new_recovery_codes: ["Made new recovery codes", "bi-key"],
@@ -110,7 +114,7 @@ export default function MyActivity() {
                 <ol className="m-0 list-none divide-y divide-sage-100 p-0">
                     {items.map(item => {
                         const [label, icon] = describe(item);
-                        const warn = item.action === "login_failed" || item.action === "login_throttled";
+                        const warn = WARNINGS.has(item.action);
                         const time = when(item.created_at);
                         return (
                             <li key={item.audit_id} className="flex items-center gap-3 py-3 text-sm">
@@ -134,7 +138,7 @@ export default function MyActivity() {
                     Show more
                 </button>
             )}
-            {items?.some(item => item.action === "login_failed") && (
+            {items?.some(item => WARNINGS.has(item.action)) && (
                 <p className="m-0 mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
                     Failed sign-ins you don't recognise? Change your password, which also signs out other devices.
                 </p>

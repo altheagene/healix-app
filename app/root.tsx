@@ -1,5 +1,4 @@
 import { API_ERROR_EVENT, MFA_SETUP_EVENT, PASSWORD_CHANGE_EVENT, apiFetch } from "./api";
-import { API_BASE_URL } from "./config";
 import { ADMIN_ROLE_ID } from "./roles";
 import {
   isRouteErrorResponse,
@@ -24,32 +23,7 @@ import { MfaSetupScreen } from "./components/mfa";
 import IdleSignOut, { IDLE_MINUTES } from "./components/idlesignout";
 
 
-// Limits where the page may load from and send data to, so injected script cannot
-// ship patient data or the login token to another site. Inline scripts stay allowed
-// because React Router's server rendering needs them. Skipped in dev for hot reload.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data:",
-  `connect-src 'self' ${new URL(API_BASE_URL).origin}`,
-  "object-src 'none'",
-  // The PDF preview shows the file, built in the browser, from a blob: URL.
-  "frame-src blob:",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-const SECURITY_HEADERS: Record<string, string> = import.meta.env.DEV ? {} : {
-  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-};
-
-export const headers: Route.HeadersFunction = () => SECURITY_HEADERS;
+// The Content Security Policy and other security headers are set in entry.server.tsx.
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -136,14 +110,16 @@ export default function App() {
 
 // Only access localStorage after component mounts
 React.useEffect(() => {
-  const loggedIn = localStorage.getItem("loggedIn") === "true" && !!localStorage.getItem("token");
+  // Sessions now live in an HttpOnly cookie; drop the token older versions kept here.
+  localStorage.removeItem("token");
+  // Only a hint: the cookie can't be read from here, so /me (refreshRole) confirms it.
+  const loggedIn = localStorage.getItem("loggedIn") === "true";
   setValidUser(loggedIn);
   setMustChangePassword(loggedIn && localStorage.getItem("mustChangePassword") === "true");
   setSessionChecked(true);
   if (loggedIn) refreshRole();
 
   const onExpired = () => {
-    localStorage.removeItem("token");
     localStorage.setItem("loggedIn", "false");
     setValidUser(false);
     // They were working a moment ago: take them straight back to the form.
@@ -180,7 +156,6 @@ function logout() {
   setValidUser(false);
   setFlashMessage("Logged out!");
   setTimeout(() => setFlashMessage(""), 3000);
-  localStorage.removeItem("token");
   localStorage.removeItem("mustChangePassword");
   localStorage.setItem("loggedIn", "false");
   setMustChangePassword(false);
@@ -189,7 +164,8 @@ function logout() {
 
 // Signs out this browser only. Unlike Log out, sessions on other devices carry on.
 const idleSignOut = React.useCallback(() => {
-  localStorage.removeItem("token");
+  // Page scripts can't clear the HttpOnly cookie, so the server does.
+  apiFetch("/signout", { method: "POST" }).catch(() => {});
   localStorage.setItem("loggedIn", "false");
   setValidUser(false);
   setShowSignIn(true);

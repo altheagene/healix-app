@@ -92,7 +92,7 @@ import app as app_module  # noqa: E402  runs the startup migrations against DB
 
 # The app switches the database to WAL mode; fold the log back in before copying.
 _conn = connect(DB)
-_conn.execute("UPDATE staff SET totp_enabled = 1, totp_secret = ? WHERE staff_category_id IN (3, 4)", [MFA_SECRET])
+_conn.execute("UPDATE staff SET totp_enabled = 1, totp_secret = ? WHERE staff_category_id IN (2, 3, 4)", [MFA_SECRET])
 _conn.commit()
 _conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 _conn.close()
@@ -128,6 +128,15 @@ def db():
     conn.close()
 
 
+def take_session(client):
+    """The session token the last response set as a cookie, removed from the test client's
+    cookie jar, so each test chooses which session a request uses (see the headers fixture)."""
+    cookie = client.get_cookie("healix_session")
+    assert cookie is not None and cookie.value, "no session cookie was set"
+    client.delete_cookie("healix_session")
+    return cookie.value
+
+
 def current_code():
     import totp
     return totp.code_at(MFA_SECRET, int(time.time() // totp.STEP_SECONDS))
@@ -146,7 +155,7 @@ def login(client):
             conn.execute("UPDATE staff SET totp_last_step = NULL")
             conn.commit()
             conn.close()
-        return response.json["token"]
+        return take_session(client)
     return _login
 
 
