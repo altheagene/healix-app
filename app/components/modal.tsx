@@ -6,6 +6,8 @@ interface ModalProps {
     onClose: () => void
     children: React.ReactNode
     width?: number
+    /** Square corners, for clinical forms that should read like paper. */
+    square?: boolean
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -15,7 +17,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * starts inside it and cannot Tab out of it, Escape or the backdrop closes it, and
  * focus returns to whatever opened it.
  */
-export default function Modal({ title, onClose, children, width = 520 }: ModalProps) {
+export default function Modal({ title, onClose, children, width = 520, square = false }: ModalProps) {
     const panelRef = React.useRef<HTMLDivElement>(null)
     const onCloseRef = React.useRef(onClose)
     onCloseRef.current = onClose
@@ -67,7 +69,7 @@ export default function Modal({ title, onClose, children, width = 520 }: ModalPr
                 aria-modal="true"
                 aria-labelledby={titleId}
                 tabIndex={-1}
-                className="relative flex max-h-[calc(100vh-4rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+                className={`relative flex max-h-[calc(100vh-4rem)] w-full flex-col overflow-hidden ${square ? "rounded-md" : "rounded-2xl"} bg-white shadow-xl`}
                 style={{ maxWidth: width }}
             >
                 <div className="flex items-center justify-between border-b border-sage-200 px-6 py-4">

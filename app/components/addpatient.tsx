@@ -78,6 +78,7 @@ export default function AddPatient(props: any) {
     }
     notify(`${studentData.first_name} ${studentData.last_name} added.`);
     props.refetchPatients();
+    props.onAdded?.(result.patient_id);
     props.hideForm();
   }
 

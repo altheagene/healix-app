@@ -23,7 +23,8 @@ WRITABLE_COLUMNS = {
                      "start_time", "status", "notes"},
     "services": {"service_id", "service_name"},
     "visit_logs": {"visit_id", "appointment_id", "patient_id", "service_id", "staff_id",
-                   "visit_datetime", "weight", "temperature", "notes",
+                   "visit_datetime", "weight", "temperature", "blood_pressure", "pulse_rate",
+                   "respiratory_rate", "notes",
                    "complaint", "assessment", "treatment", "time_in", "time_out", "disposition",
                    "referred_to", "picked_up_by", "picked_up_at"},
 }

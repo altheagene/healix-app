@@ -56,6 +56,9 @@ def get_patient_clinic_logs(**kwargs):
                 s.service_id,
                 v.Weight,
                 v.Temperature,
+                v.blood_pressure,
+                v.pulse_rate,
+                v.respiratory_rate,
                 s.service_name,
                 p.patient_id,
                 trim(coalesce(p.first_name, '') || ' ' || coalesce(nullif(trim(p.middle_name), '') || ' ', '')

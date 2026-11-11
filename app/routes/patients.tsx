@@ -2,6 +2,7 @@ import { apiFetch } from "../api";
 import AddPatient from '~/components/addpatient'
 import Pagination, { usePageSize } from '~/components/pagination'
 import ClinicNow from '~/components/clinicnow'
+import CheckIn, { addToQueue } from '~/components/checkin'
 import { describeLevel, levelOptions } from '../school'
 import React from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -76,9 +77,13 @@ const NO_FILTERS: Filters = {
 
 export default function Patients() {
     const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
-    const [showForm, setShowForm] = React.useState(false)
-    const [prefillStudentId, setPrefillStudentId] = React.useState<string | undefined>()
+    const [searchParams, setSearchParams] = useSearchParams()
+    // The dashboard's quick actions open the add form here with ?add=1, plus the ID and
+    // queue=1 when it came from check-in (they join the queue once saved).
+    const openedToAdd = searchParams.get("add") === "1"
+    const [showForm, setShowForm] = React.useState(openedToAdd)
+    const [prefillStudentId, setPrefillStudentId] = React.useState<string | undefined>(
+        openedToAdd ? searchParams.get("student") || undefined : undefined)
     const [searchTerm, setSearchTerm] = React.useState(searchParams.get("q") || "")
     const [query, setQuery] = React.useState(searchTerm)
     // Kept in the address, so Back from a patient returns to the same filtered list.
@@ -89,6 +94,18 @@ export default function Patients() {
     const [result, setResult] = React.useState<SearchResult>(EMPTY_RESULT)
     const [loaded, setLoaded] = React.useState(false)
     const [reloadKey, setReloadKey] = React.useState(0)
+    // Bumped when someone joins the queue, so Clinic now shows them at once.
+    const [boardKey, setBoardKey] = React.useState(0)
+    // Set when the add-patient form was opened from check-in: they join the queue once saved.
+    const [queueAfterAdd, setQueueAfterAdd] = React.useState(openedToAdd && searchParams.get("queue") === "1")
+    // Tidy the address once read, so a reload doesn't open the form again.
+    React.useEffect(() => {
+        if (!openedToAdd) return
+        setSearchParams(params => {
+            for (const key of ["add", "student", "queue"]) params.delete(key)
+            return params
+        }, { replace: true })
+    }, [openedToAdd, setSearchParams])
     const [isClinician, setIsClinician] = React.useState(false)
     React.useEffect(() => { setIsClinician(localStorage.getItem("role") !== STAFF_ROLE_NAME) }, [])
 
@@ -164,6 +181,7 @@ export default function Patients() {
 
     function openAddPatient(studentId?: string) {
         setPrefillStudentId(studentId)
+        setQueueAfterAdd(false)
         setShowForm(true)
     }
 
@@ -208,11 +226,11 @@ export default function Patients() {
             </div>
 
             <CheckIn
-                onExistingPatient={(id) => navigate(`/patientdetails/${id}?visit=new`)}
-                onNewPatient={openAddPatient}
+                onQueued={() => setBoardKey(key => key + 1)}
+                onNewPatient={(studentId) => { openAddPatient(studentId); setQueueAfterAdd(true) }}
             />
 
-            <ClinicNow />
+            <ClinicNow reloadKey={boardKey} />
 
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
                 <StatCard icon="bi-people" value={stats.total} label="Total Patients" />
@@ -234,8 +252,11 @@ export default function Patients() {
             {showForm && (
                 <AddPatient
                     initialStudentId={prefillStudentId}
-                    hideForm={() => { setShowForm(false); setPrefillStudentId(undefined) }}
+                    hideForm={() => { setShowForm(false); setPrefillStudentId(undefined); setQueueAfterAdd(false) }}
                     refetchPatients={refetchPatients}
+                    onAdded={queueAfterAdd ? (patientId: number) => {
+                        addToQueue(patientId, "").then(() => setBoardKey(key => key + 1))
+                    } : undefined}
                 />
             )}
 
@@ -379,79 +400,6 @@ export default function Patients() {
 }
 
 /** The school's departments, plus any other names still found in older records. */
-/** Type or scan a student ID: opens the patient ready for a visit, or starts a new patient. */
-function CheckIn({ onExistingPatient, onNewPatient }: {
-    onExistingPatient: (patientId: string | number) => void
-    onNewPatient: (studentId: string) => void
-}) {
-    const [studentId, setStudentId] = React.useState("")
-    const [message, setMessage] = React.useState<{ text: string; studentId?: string } | null>(null)
-    const [busy, setBusy] = React.useState(false)
-
-    async function checkIn(event: React.FormEvent) {
-        event.preventDefault()
-        const id = studentId.trim()
-        if (!id) return
-        setBusy(true)
-        setMessage(null)
-        const result = await apiFetch(`/checkin?student_id=${encodeURIComponent(id)}`).then(res => res.json())
-        setBusy(false)
-        if (result?.status === "patient") {
-            onExistingPatient(result.patient.patient_id)
-        } else if (result?.status === "student") {
-            setStudentId("")
-            onNewPatient(id)
-        } else if (result?.status === "not_found") {
-            setMessage({ text: `No patient or student found with ID ${id}.`, studentId: id })
-        }
-    }
-
-    return (
-        // Wraps, so the "not found" notice gets its own line instead of squeezing the ID box.
-        <form onSubmit={checkIn} className="mb-6 flex flex-col gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 p-4 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="flex flex-shrink-0 items-center gap-3">
-                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-800 text-white">
-                    <i className="bi bi-upc-scan" aria-hidden="true" />
-                </div>
-                <div>
-                    <p className="m-0 text-sm font-semibold text-brand-950">Check in a student</p>
-                    <p className="m-0 text-xs text-brand-900/70">Scan or type their ID, then press Enter.</p>
-                </div>
-            </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:min-w-[18rem] sm:max-w-md">
-                <label htmlFor="checkin-id" className="sr-only">Student ID</label>
-                <input
-                    id="checkin-id"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    placeholder="Student ID"
-                    value={studentId}
-                    onChange={(e) => { setStudentId(e.target.value); setMessage(null) }}
-                    className="min-w-0 flex-1 rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
-                />
-                <button
-                    type="submit"
-                    disabled={busy || !studentId.trim()}
-                    className="flex-shrink-0 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-900 disabled:opacity-50"
-                >
-                    {busy ? "Checking..." : "Check in"}
-                </button>
-            </div>
-            {message && (
-                <p role="status" className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 sm:basis-full">
-                    <i className="bi bi-exclamation-circle text-amber-700" aria-hidden="true" />
-                    <span>{message.text}</span>
-                    <button type="button" onClick={() => { setMessage(null); onNewPatient(message.studentId || "") }}
-                        className="font-semibold text-brand-800 underline hover:text-brand-900">
-                        Add them as a new patient
-                    </button>
-                </p>
-            )}
-        </form>
-    )
-}
-
 function SortHeader({ label, sortKey, sort, onSort, className = "" }: {
     label: string
     sortKey: SortKey

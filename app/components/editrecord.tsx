@@ -2,6 +2,9 @@ import { apiFetch } from "../api";
 import React from "react"
 import { visitDateParts } from "../visitOutcomes"
 import { ModalForm } from "./form"
+import { LogSheet, LogSheetHeader } from "./clinicform"
+import { PdfPreview } from "./pdfbutton"
+import { clinicLogReport } from "../clinicLogPdf"
 import VisitFields, { type MedicineChoice, type MedicineRow } from "./visitfields"
 import { notify } from "../notify"
 
@@ -14,6 +17,7 @@ export default function EditRecord(props: any) {
   const [details, setDetails] = React.useState<Record<string, any> | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState("")
+  const [printing, setPrinting] = React.useState(false)
 
   React.useEffect(() => {
     apiFetch(`/getallservices`).then(res => res.json()).then(data => setServices(Array.isArray(data) ? data : []))
@@ -31,6 +35,9 @@ export default function EditRecord(props: any) {
       // The server takes these lower-case; older rows hold them capitalised.
       weight: record.Weight ?? record.weight ?? "",
       temperature: record.Temperature ?? record.temperature ?? "",
+      blood_pressure: record.blood_pressure ?? "",
+      pulse_rate: record.pulse_rate ?? "",
+      respiratory_rate: record.respiratory_rate ?? "",
       visit_datetime: record.visit_datetime,
       service_id: record.service_id,
       staff_id: record.staff_id,
@@ -71,15 +78,33 @@ export default function EditRecord(props: any) {
   const when = visitDateParts(details.visit_datetime)
   // Staff who have left still show here if they attended this visit.
   const staffChoices = staff.filter(p => p.is_active !== 0 || p.staff_id === details.staff_id)
+  const staffMember = staff.find(p => p.staff_id === details.staff_id)
+  const log = () => clinicLogReport({
+    ...props.record, ...details,
+    service_name: services.find(s => s.service_id === details.service_id)?.service_name,
+    staff_name: staffMember ? `${staffMember.first_name} ${staffMember.last_name}` : props.record?.staff_name,
+    patient: props.patient,
+    allergies: allergies.map(a => a.allergy_name),
+    medicines: medications.map(row => ({
+      name: medicines.find(m => m.supply_id === Number(row.supply_id))?.supply_name || "", quantity: row.quantity || null,
+    })),
+  })
   return (
+    <>
+    {printing && <PdfPreview report={log()} onClose={() => setPrinting(false)} />}
     <ModalForm title="Edit visit" onClose={props.hideForm} onSubmit={save} submitLabel="Save changes" saving={saving}
-      error={error} width={680}>
-      <p className="m-0 text-sm text-sage-500">
-        <i className="bi bi-clock mr-1.5" aria-hidden="true" />{when.date}{when.time ? ` at ${when.time}` : ""}
-      </p>
+      error={error} width={680} square
+      footerStart={<button type="button" onClick={() => setPrinting(true)}
+        className="inline-flex items-center gap-1.5 rounded-sm px-3 py-2 text-sm font-semibold text-brand-800 hover:bg-brand-50">
+        <i className="bi bi-printer" aria-hidden="true" /> Print form
+      </button>}>
+      <LogSheet>
+      <LogSheetHeader formNo={details.visit_id} date={when.date} time={when.time} patient={props.patient} />
       <VisitFields details={details} onChange={(patch) => setDetails(current => ({ ...(current || {}), ...patch }))}
         services={services} staff={staffChoices} medicines={medicines} rows={medications} onRowsChange={setMedications}
         allergies={allergies} />
+      </LogSheet>
     </ModalForm>
+    </>
   )
 }

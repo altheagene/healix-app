@@ -125,7 +125,8 @@ def get_visit(visit_id):
     rows = getprocess(
         f"""
         SELECT v.*, v.Weight, v.Temperature, {PATIENT_NAME_SQL} AS patient_name,
-               p.first_name, p.last_name, p.student_id, p.department, p.level, p.strand,
+               p.first_name, p.middle_name, p.last_name, p.student_id, p.department, p.level, p.strand,
+               p.birthday, p.sex,
                p.emergency_contact_name, p.emergency_contact_phone,
                s.service_name, trim(coalesce(st.first_name, '') || ' ' || coalesce(st.last_name, '')) AS staff_name
         {_FROM}

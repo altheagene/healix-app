@@ -30,6 +30,8 @@ from controllers.service_controller import service_bp
 from controllers.staff_controller import staff_bp
 from controllers.visit_controller import visit_bp
 from models.mfa_model import ensure_mfa_table
+from models.queue_model import ensure_queue_table
+from models.excuse_model import ensure_excuse_table
 from models.staff_model import ensure_session_column, get_session_staff
 from roles import mfa_required_for
 from models.audit_model import (
@@ -76,6 +78,8 @@ upgrade_plaintext_passwords()
 ensure_audit_table()
 ensure_throttle_table()
 ensure_mfa_table()
+ensure_queue_table()
+ensure_excuse_table()
 
 OPEN_PATHS = {"/validateuser", "/verifymfa", "/signout"}
 # Reads don't change anything, so only writes need the CSRF header.

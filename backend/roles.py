@@ -1,5 +1,7 @@
 """Staff roles. These ids match the staff_category_id values already stored on staff rows."""
 
+import os
+
 STAFF = 1
 NURSE = 2
 DOCTOR = 3
@@ -19,6 +21,13 @@ ADMINS = frozenset({ADMIN})
 # Roles that must use two-step sign-in (NIST SP 800-63B AAL2): admins can change anyone's
 # access, and doctors and nurses open health records. Staff may turn it on in their profile.
 MFA_REQUIRED_ROLES = frozenset({ADMIN, DOCTOR, NURSE})
+# For local testing only: HEALIX_MFA_REQUIRED=0 stops forcing it on anyone. People who
+# turned it on themselves are still asked for a code. Never set this on Railway.
+if os.environ.get("HEALIX_MFA_REQUIRED", "1") == "0":
+    if os.environ.get("HEALIX_REQUIRE_ENCRYPTION") == "1":
+        raise RuntimeError("HEALIX_MFA_REQUIRED=0 is for local testing and cannot be used in production.")
+    print("WARNING: two-step sign-in is not required (HEALIX_MFA_REQUIRED=0). Testing only.", flush=True)
+    MFA_REQUIRED_ROLES = frozenset()
 
 _EVERYONE_GET = (
     "/clinic_visits", "/download/appointmentlogs", "/download/appointments",
@@ -59,6 +68,15 @@ ROUTE_ROLES = {
     ("POST", "/updatevisitlog"): CLINICIANS,
     ("POST", "/updatemedicationdetails"): CLINICIANS,
     ("POST", "/visitoutcome"): CLINICIANS,
+    # The waiting line: the front desk adds students and takes them off;
+    # only a nurse or doctor calls one in.
+    ("GET", "/clinicqueue"): EVERYONE,
+    ("POST", "/addtoqueue"): EVERYONE,
+    ("POST", "/leavequeue"): EVERYONE,
+    ("POST", "/callpatient"): CLINICIANS,
+    # Excuse slips: the nurse, doctor or front desk may issue one and signs the paper.
+    ("GET", "/excuseslips"): EVERYONE,
+    ("POST", "/addexcuseslip"): EVERYONE,
     # Anyone at the front desk may log that a parent was called.
     ("POST", "/notifyparent"): EVERYONE,
     # Printable summaries leave the system, and archiving hides a record: clinicians only.

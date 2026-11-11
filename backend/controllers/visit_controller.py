@@ -1,7 +1,10 @@
 """Visit routes. Reads the request, calls the visit model, and returns JSON."""
 
+from datetime import datetime
+
 from flask import Blueprint, jsonify, request
 
+from models import excuse_model, queue_model
 from models.report_model import clinic_report
 from models.visit_model import (
     add_medications_for_visit,
@@ -72,7 +75,94 @@ def add_visit_log_route():
     visit_id = add_visit_log(medications=medications, moved_by=request.staff["staff_id"], **data)
     if not visit_id:
         return json_error("Could not save the visit", 400)
+    # Off the waiting line; Clinic now shows the visit from here.
+    queue_model.visit_started(data["patient_id"], visit_id)
     return jsonify({"success": True, "visit_id": visit_id})
+
+
+def _short(value, limit=80):
+    return (str(value or "")).strip()[:limit] or None
+
+
+@visit_bp.route("/addexcuseslip", methods=["POST"])
+def add_excuse_slip_route():
+    """Issues a numbered excuse slip for a visit. Any staff member may issue one; the
+    slip carries their name and role, and they sign the printed copy."""
+    data = request.get_json() or {}
+    validation.require(data, "visit_id")
+    visit = excuse_model.visit_for_slip(data["visit_id"])
+    if not visit:
+        return json_error("No such visit", 404)
+    excused = [key for key in (data.get("excused_from") or []) if key in excuse_model.EXCUSED_FROM]
+    if not excused:
+        return json_error("Tick what the student is excused from.", 400)
+    advice = data.get("advice") or None
+    if advice and advice not in excuse_model.ADVICE:
+        return json_error("Unknown advice", 400)
+    fields = {
+        "excused_from": excused, "advice": advice,
+        "subject": _short(data.get("subject")), "instructor": _short(data.get("instructor")),
+        "from_time": _short(data.get("from_time"), 10), "to_time": _short(data.get("to_time"), 10),
+        "pe_until": _short(data.get("pe_until"), 40),
+    }
+    slip_id = excuse_model.add_slip(visit, fields, request.staff["staff_id"], request.staff.get("category_name"))
+    if not slip_id:
+        return json_error("Could not save the slip", 400)
+    return jsonify({"success": True, "slip": excuse_model.slip(slip_id)})
+
+
+@visit_bp.route("/excuseslips", methods=["GET"])
+def excuse_slips_route():
+    """A visit's slips (?visit_id=), or every slip issued on a day (?date=YYYY-MM-DD)."""
+    if request.args.get("visit_id"):
+        return json_data(excuse_model.slips_for_visit(request.args["visit_id"]))
+    day = validation.iso_date(request.args.get("date") or datetime.now().strftime("%Y-%m-%d"), "date")
+    return json_data(excuse_model.slips_on(day))
+
+
+@visit_bp.route("/clinicqueue", methods=["GET"])
+def clinic_queue_route():
+    return json_data(queue_model.queue_today())
+
+
+@visit_bp.route("/addtoqueue", methods=["POST"])
+def add_to_queue_route():
+    data = request.get_json() or {}
+    validation.require(data, "patient_id")
+    if not queue_model.patient_exists(data["patient_id"]):
+        return json_error("No such patient", 404)
+    where = queue_model.already_here(data["patient_id"])
+    if where == "queue":
+        return json_error("They are already in the queue.", 409)
+    if where == "visit":
+        return json_error("They are already being seen.", 409)
+    reason = (data.get("reason") or "").strip()[:200] or None
+    queue_id = queue_model.add_to_queue(data["patient_id"], reason, request.staff["staff_id"])
+    return jsonify({"success": bool(queue_id), "queue_id": queue_id})
+
+
+@visit_bp.route("/callpatient", methods=["POST"])
+def call_patient_route():
+    """A nurse or doctor takes the student in: waiting becomes being seen."""
+    data = request.get_json() or {}
+    validation.require(data, "queue_id")
+    entry = queue_model.queue_entry(data["queue_id"])
+    if not entry:
+        return json_error("No such queue entry", 404)
+    if entry["status"] != queue_model.WAITING:
+        return json_error("Someone is already seeing them.", 409)
+    queue_model.call_patient(data["queue_id"], request.staff["staff_id"])
+    return jsonify({"success": True, "patient_id": entry["patient_id"]})
+
+
+@visit_bp.route("/leavequeue", methods=["POST"])
+def leave_queue_route():
+    """Left before being seen, or added by mistake. Kept, marked as left."""
+    data = request.get_json() or {}
+    validation.require(data, "queue_id")
+    if not queue_model.queue_entry(data["queue_id"]):
+        return json_error("No such queue entry", 404)
+    return json_success(queue_model.leave_queue(data["queue_id"]))
 
 
 def _check_outcome(data):
@@ -167,7 +257,10 @@ def update_visit_log_route():
     data = request.get_json() or {}
     validation.require(data, "visit_id")
     # Only fields the form sent are changed, so an older form cannot blank newer ones.
-    editable = ("service_id", "staff_id", "notes", "complaint", "assessment", "treatment")
+    editable = (
+        "service_id", "staff_id", "notes", "complaint", "assessment", "treatment",
+        "blood_pressure", "pulse_rate", "respiratory_rate",
+    )
     fields = {key: data[key] for key in editable if key in data}
     # The edit form has always sent Weight/Temperature capitalised; reading only the
     # lowercase keys used to wipe both values on every edit.

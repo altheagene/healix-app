@@ -24,6 +24,11 @@ COLUMNS = [
     ("visit_logs", "notified_at", "TEXT"),
     ("visit_logs", "notified_method", "TEXT"),
     ("visit_logs", "notified_by", "TEXT"),
+    # The rest of the vital signs on a school clinic log form. Free text, as written:
+    # "110/70" mmHg, beats and breaths per minute.
+    ("visit_logs", "blood_pressure", "TEXT"),
+    ("visit_logs", "pulse_rate", "TEXT"),
+    ("visit_logs", "respiratory_rate", "TEXT"),
     # Senior High School track/strand (STEM, ABM, ...). See school.py.
     ("patients", "strand", "TEXT"),
     # Why stock moved, who moved it, and when. Rows saved before these have none.
