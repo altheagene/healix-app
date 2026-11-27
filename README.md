@@ -1,4 +1,4 @@
-# Healix 🏥
+# Healix 
 
 Healix is a web-based School Clinic Management System designed to streamline the management of student health services. It allows school staff to efficiently track medical records, appointments, and clinic inventory while providing better care to students.
 
