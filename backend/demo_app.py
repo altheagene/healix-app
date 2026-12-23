@@ -27,6 +27,7 @@ TEMPLATE = os.path.join(DIR, "template.db")
 for name in list(os.environ):
     if name.startswith("MYSQL_") or name in (
         "HEALIX_ADMIN_USERNAME", "HEALIX_ADMIN_PASSWORD", "HEALIX_DB_KEY", "HEALIX_REQUIRE_ENCRYPTION",
+        "HEALIX_SCHOOL",
     ):
         del os.environ[name]
 os.environ.update(

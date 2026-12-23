@@ -11,6 +11,9 @@ services:
     dockerContext: .
     healthCheckPath: /
     envVars:
+      # A short name for the school, like st-mary. It locks the database to this school.
+      - key: HEALIX_SCHOOL
+        sync: false
       # Signs the login sessions.
       - key: HEALIX_SECRET
         generateValue: true
