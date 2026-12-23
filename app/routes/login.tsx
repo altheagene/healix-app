@@ -1,5 +1,5 @@
 import { apiFetch } from "../api";
-import ClinicScene from "~/components/clinicscene";
+import { DeskScene } from "~/components/clinicscene";
 import Logo from "~/components/logo";
 import { rememberSignIn } from "../session";
 import React from 'react'
@@ -128,8 +128,8 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
 function BrandPanel() {
   return (
     <aside aria-hidden="true" className="relative m-3 hidden overflow-hidden rounded-3xl bg-leaf-100 lg:block">
-      <ClinicScene bed className="absolute inset-0 h-full w-full" />
-      <div className="absolute inset-x-0 top-0 bg-leaf-100 p-8 pb-6">
+      <DeskScene className="absolute inset-0 h-full w-full" />
+      <div className="relative p-8">
         <Logo />
         <p className="m-0 mt-6 max-w-sm text-[2rem] font-semibold leading-[1.12] tracking-tight text-sage-900">
           Every visit, medicine and parent call, on record.
