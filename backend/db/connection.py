@@ -48,9 +48,15 @@ def is_plain_sqlite(path):
         return f.read(16) == b"SQLite format 3\x00"
 
 
+# The demo (demo_app.py) sets this, to open each visitor's own file instead.
+choose_path = None
+
+
 def connect(path):
     """Opens a database file, unlocking it with HEALIX_DB_KEY when one is set. On MySQL,
     `path` is the database's name."""
+    if choose_path:
+        path = choose_path(path)
     if MYSQL:
         return mysql.connect(path)
     conn = driver.connect(path)

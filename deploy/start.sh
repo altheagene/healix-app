@@ -26,6 +26,18 @@ if [ "$ready" = 0 ]; then
   exit 1
 fi
 
+# The demo (demo_app.py): made-up records, on its own, without the clinic's settings. If it
+# stops, it starts again by itself; the clinic carries on either way.
+(
+  while true; do
+    env -u MYSQL_HOST -u MYSQL_USER -u MYSQL_PASSWORD -u HEALIX_SECRET \
+      -u HEALIX_ADMIN_USERNAME -u HEALIX_ADMIN_PASSWORD \
+      waitress-serve --host=127.0.0.1 --port=5001 demo_app:app
+    echo "The demo stopped; starting it again." >&2
+    sleep 5
+  done
+) &
+
 cd /app
 # The website has no use for the database's password or the session key.
 env -u MYSQL_PASSWORD -u HEALIX_SECRET -u HEALIX_ADMIN_PASSWORD \

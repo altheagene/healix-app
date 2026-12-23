@@ -1,7 +1,8 @@
 import { apiFetch } from "../api";
 import Logo from "~/components/logo";
-import { ADMIN_ROLE_ID } from "../roles";
+import { rememberSignIn } from "../session";
 import React from 'react'
+import { Link } from "react-router";
 import { Field, FormError, inputClass } from "~/components/form";
 import { MfaCodeStep } from "~/components/mfa";
 
@@ -17,12 +18,7 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
 
   // The server has set the session cookie; this keeps only what the pages show.
   function finishSignIn(result: { user: Record<string, any> }) {
-    localStorage.setItem('userid', result.user.staff_id);
-    const isAdmin = result.user.staff_category_id == ADMIN_ROLE_ID
-    localStorage.setItem('admin', isAdmin.toString())
-    localStorage.setItem('role', result.user.category_name)
-    if (result.user.must_change_password) localStorage.setItem('mustChangePassword', 'true')
-    else localStorage.removeItem('mustChangePassword')
+    rememberSignIn(result.user);
     props.validate();
   }
 
@@ -110,6 +106,12 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
               <i className="bi bi-key mr-1.5 text-sage-500" aria-hidden="true" />
               Forgot your password? Ask your clinic admin to reset it from the Staff page.
             </p>
+            {/* Not in the installed app, which only clinic staff have. */}
+            {props.onBack && (
+              <p className="m-0 mt-4 text-center text-sm text-sage-600">
+                Just looking? <Link to="/demo" className="font-semibold text-brand-800">Try the demo</Link>
+              </p>
+            )}
             </>)}
           </div>
 

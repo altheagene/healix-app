@@ -74,6 +74,21 @@ Healix can have its own icon and window. Open the live site, then:
 It is the same website, so it updates by itself and still needs internet. No records are kept
 for offline use. The name, colours and icons are in `public/manifest.webmanifest`.
 
+## The demo
+
+`/demo` lets anyone look around with no account: they pick a role and get a clinic of made-up
+students that is theirs alone, erased when they leave or after 20 minutes without use.
+
+It is a separate server (`backend/demo_app.py`) that never has the clinic database's settings,
+so nothing done in the demo can reach real records. On Render it starts by itself. Locally:
+
+```bash
+cd backend
+waitress-serve --host=127.0.0.1 --port=5001 demo_app:app
+```
+
+The made-up records are in `backend/demo_data.py`.
+
 ## Roles
 
 | Role | Can do |
