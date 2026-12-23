@@ -4,7 +4,8 @@ from db.connection import getprocess, insertprocess, postprocess
 # straight through as columns. Only the columns listed here may be written.
 WRITABLE_COLUMNS = {
     "staff": {"staff_id", "first_name", "middle_name", "last_name", "staff_category_id",
-              "birthday", "sex", "phone", "email", "username", "password", "is_active"},
+              "birthday", "sex", "phone", "email", "username", "password", "is_active",
+              "must_change_password"},
     "patients": {"patient_id", "is_student", "student_id", "department", "level", "first_name",
                  "middle_name", "last_name", "birthday", "sex", "email", "phone", "notes",
                  "emergency_contact_name", "emergency_contact_phone", "archived", "strand"},
@@ -13,7 +14,7 @@ WRITABLE_COLUMNS = {
     "patient_allergies": {"patient_id", "allergy_id"},
     "patient_conditions": {"patient_id", "condition_id"},
     "supplies": {"supply_id", "supply_name", "brand", "category_id", "description",
-                 "auto_deduct", "is_active", "unit", "reorder_level"},
+                 "auto_deduct", "is_active", "unit", "reorder_level", "active_ingredients", "min_hours"},
     "batches": {"batch_id", "supply_id", "batch_number", "expiration_date", "stock_level",
                 "is_active"},
     "inventory": {"inv_id", "inv_date", "batch_id", "item_in", "item_out", "reason", "note",
@@ -22,7 +23,8 @@ WRITABLE_COLUMNS = {
                      "start_time", "status", "notes"},
     "services": {"service_id", "service_name"},
     "visit_logs": {"visit_id", "appointment_id", "patient_id", "service_id", "staff_id",
-                   "visit_datetime", "weight", "temperature", "notes",
+                   "visit_datetime", "weight", "temperature", "blood_pressure", "pulse_rate",
+                   "respiratory_rate", "notes",
                    "complaint", "assessment", "treatment", "time_in", "time_out", "disposition",
                    "referred_to", "picked_up_by", "picked_up_at"},
 }

@@ -1,6 +1,6 @@
 """Checks on request data. A failed check becomes a 400 response naming the problem."""
 
-from datetime import date
+from datetime import date, datetime
 
 
 class ValidationError(Exception):
@@ -38,7 +38,8 @@ def iso_date(value, name):
 
 
 def medications(items):
-    """Validate a list of {supply_id, quantity} and return it cleaned."""
+    """Validate a list of {supply_id, quantity, dose, given_at, override_reason} and return
+    it cleaned. Only the first two were sent by older forms, so the rest may be missing."""
     if items is None:
         return []
     if not isinstance(items, list):
@@ -47,8 +48,29 @@ def medications(items):
     for item in items:
         if not isinstance(item, dict) or item.get("supply_id") in (None, ""):
             continue  # the form sends empty rows for unused medicine slots
-        cleaned.append({
+        medicine = {
             "supply_id": non_negative_int(item["supply_id"], "supply_id"),
             "quantity": non_negative_int(item.get("quantity") or 0, "quantity"),
-        })
+            "override_reason": _text(item.get("override_reason"), 300),
+        }
+        # Left out when not sent, so an edit can tell "not mentioned" from "cleared".
+        if "dose" in item:
+            medicine["dose"] = _text(item["dose"], 80)
+        if "given_at" in item:
+            medicine["given_at"] = local_datetime(item["given_at"], "given_at")
+        cleaned.append(medicine)
     return cleaned
+
+
+def _text(value, limit):
+    return str(value or "").strip()[:limit] or None
+
+
+def local_datetime(value, name):
+    """Clinic wall-clock time as stored, "2026-01-31 09:05:00", or None when empty."""
+    if value in (None, ""):
+        return None
+    try:
+        return datetime.fromisoformat(str(value)).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        raise ValidationError(f"{name} must be a time like 2026-01-31 09:05") from None

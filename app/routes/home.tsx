@@ -1,6 +1,8 @@
 import { apiFetch } from "../api";
 import React from "react";
 import { useNavigate } from "react-router";
+import SecurityAlerts from "../components/securityalerts";
+import QuickActions from "../components/quickactions";
 
 const HOURS = [9, 10, 11, 12, 13, 14]
 const DAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -9,11 +11,6 @@ const BAR_TONES = [
     { bg: "bg-leaf-400", text: "text-brand-800" },
     { bg: "bg-brand-800", text: "text-white" },
 ]
-
-function dateKey(value?: string) {
-    if (!value) return ""
-    return String(value).slice(0, 10)
-}
 
 function parseHour(time?: string) {
     if (!time) return 9
@@ -27,15 +24,6 @@ function parseHour(time?: string) {
 function formatTime(time?: string) {
     if (!time) return ""
     return String(time).replace(/^0/, "")
-}
-
-function startOfWeek(date: Date) {
-    const start = new Date(date)
-    const day = start.getDay()
-    const offset = day === 0 ? -6 : 1 - day
-    start.setDate(start.getDate() + offset)
-    start.setHours(0, 0, 0, 0)
-    return start
 }
 
 function addDays(date: Date, days: number) {
@@ -55,112 +43,98 @@ function monthName(date: Date) {
     return date.toLocaleString("en-US", { month: "long" })
 }
 
+interface Appointment {
+    appointment_id: number
+    date: string
+    start_time?: string
+    service_name?: string
+    patient_name: string
+}
+
+interface Counts { visits: number; appointments: number; upcoming: number; completed: number }
+
+/** From backend/models/dashboard_model.py: counts and a few appointments, never visit details. */
+interface DashboardData {
+    today: string
+    days: ({ date: string } & Counts)[]
+    month: { month: string } & Counts
+    stock: { items: number; in_stock: number }
+    week: { start: string; appointments: Appointment[] }
+    schedule: Appointment[]
+}
+
+/** Shown while loading, and when the server could not be reached. */
+function emptyDashboard(): DashboardData {
+    const none = { visits: 0, appointments: 0, upcoming: 0, completed: 0 }
+    const now = new Date()
+    const today = toKey(now)
+    return {
+        today,
+        days: [2, 1, 0].map(ago => ({ date: toKey(addDays(now, -ago)), ...none })),
+        month: { month: today.slice(0, 7), ...none },
+        stock: { items: 0, in_stock: 0 },
+        week: { start: toKey(addDays(now, -((now.getDay() + 6) % 7))), appointments: [] },
+        schedule: [],
+    }
+}
+
+const CARD_TONES = [
+    { card: "bg-citron-200 text-brand-800 divide-citron-400", label: "text-sage-600" },
+    { card: "bg-leaf-400 text-brand-800 divide-leaf-500", label: "text-brand-800/70" },
+    { card: "bg-brand-800 text-white divide-white/15", label: "text-white/70" },
+]
+
+function percent(part: number, whole: number) {
+    return Math.round((part / Math.max(whole, 1)) * 100)
+}
+
 export default function Dashboard() {
     const navigate = useNavigate()
     const [search, setSearch] = React.useState("")
-    const [visits, setVisits] = React.useState<any[]>([])
-    const [appointments, setAppointments] = React.useState<any[]>([])
-    const [supplies, setSupplies] = React.useState<any[]>([])
+    const [data, setData] = React.useState<DashboardData>(emptyDashboard)
 
     React.useEffect(() => {
-        apiFetch(`/getvisitlogs`).then(res => res.json()).then(setVisits)
-        apiFetch(`/getallappointments`).then(res => res.json()).then(setAppointments)
-        apiFetch(`/getallsupplies`).then(res => res.json()).then(setSupplies)
+        // A failed read answers [], and the app's banner says so.
+        apiFetch(`/dashboard`).then(res => res.json()).then(result => { if (result?.days) setData(result) })
     }, [])
 
-    const today = React.useMemo(() => new Date(), [])
-    const todayKey = toKey(today)
-
-    const dayCards = React.useMemo(() => {
-        const keys = new Set<string>()
-        visits.forEach(v => { const key = dateKey(v.visit_datetime); if (key) keys.add(key) })
-        appointments.forEach(a => { const key = dateKey(a.appointment_date); if (key) keys.add(key) })
-        const recent = [...keys].sort().slice(-3)
-        while (recent.length < 3) recent.unshift(toKey(addDays(today, recent.length - 3)))
-        return recent.map((key, index) => {
-            const date = new Date(`${key}T00:00:00`)
-            const dayVisits = visits.filter(v => dateKey(v.visit_datetime) === key)
-            const dayAppts = appointments.filter(a => dateKey(a.appointment_date) === key)
-            const followUps = dayAppts.filter(a => String(a.status).toLowerCase() === "upcoming").length
-            const tones = [
-                { card: "bg-citron-200 text-brand-800 divide-citron-400", label: "text-sage-600" },
-                { card: "bg-leaf-400 text-brand-800 divide-leaf-500", label: "text-brand-800/70" },
-                { card: "bg-brand-800 text-white divide-white/15", label: "text-white/70" },
-            ][index]
-            return {
-                key,
-                day: date.getDate(),
-                weekday: date.toLocaleString("en-US", { weekday: "long" }),
-                patientsSeen: dayVisits.length,
-                appointments: dayAppts.length,
-                followUps,
-                ...tones,
-            }
-        })
-    }, [appointments, today, visits])
-
-    const monthStats = React.useMemo(() => {
-        const latest = [...appointments, ...visits]
-            .map(item => new Date(item.appointment_date || item.visit_datetime || ""))
-            .filter(d => !Number.isNaN(d.getTime()))
-            .sort((a, b) => b.getTime() - a.getTime())[0] || today
-        const month = latest.getMonth()
-        const year = latest.getFullYear()
-        const inMonth = (value?: string) => {
-            const d = new Date(value || "")
-            return d.getMonth() === month && d.getFullYear() === year
-        }
-        const monthVisits = visits.filter(v => inMonth(v.visit_datetime))
-        const monthAppts = appointments.filter(a => inMonth(a.appointment_date))
-        const completed = monthAppts.filter(a => String(a.status).toLowerCase() === "completed").length
-        const inStock = supplies.filter(s => Number(s.total_stock) > 0).length
-        const visitPct = Math.round((monthVisits.length / Math.max(monthAppts.length || monthVisits.length, 1)) * 100)
-        const completedPct = Math.round((completed / Math.max(monthAppts.length, 1)) * 100)
-        const stockPct = Math.round((inStock / Math.max(supplies.length, 1)) * 100)
-        const overall = Math.round((visitPct + completedPct + stockPct) / 3)
+    const dayCards = data.days.map((day, index) => {
+        const date = new Date(`${day.date}T00:00:00`)
         return {
-            title: `Statistics on ${monthName(latest)}`,
-            visitPct: Math.min(visitPct, 100),
-            completedPct: Math.min(completedPct, 100),
-            stockPct: Math.min(stockPct, 100),
-            overall: Math.min(overall, 100),
+            key: day.date,
+            day: date.getDate(),
+            weekday: date.toLocaleString("en-US", { weekday: "long" }),
+            patientsSeen: day.visits,
+            appointments: day.appointments,
+            followUps: day.upcoming,
+            ...CARD_TONES[index],
         }
-    }, [appointments, supplies, today, visits])
+    })
 
-    const weekDays = React.useMemo(() => {
-        const upcoming = appointments
-            .filter(a => dateKey(a.appointment_date) >= todayKey && String(a.status).toLowerCase() !== "cancelled")
-            .sort((a, b) => dateKey(a.appointment_date).localeCompare(dateKey(b.appointment_date)))
-        const recent = [...appointments].sort((a, b) => dateKey(b.appointment_date).localeCompare(dateKey(a.appointment_date)))[0]
-        const focus = upcoming[0]?.appointment_date || recent?.appointment_date
-        const start = startOfWeek(focus ? new Date(`${dateKey(focus)}T00:00:00`) : today)
-        return DAY_LABELS.map((label, index) => {
-            const date = addDays(start, index)
-            const key = toKey(date)
-            const items = appointments
-                .filter(a => dateKey(a.appointment_date) === key)
-                .map((a, i) => ({
-                    id: a.appointment_id,
-                    title: a.service_name || a.patient_name,
-                    hour: parseHour(a.start_time),
-                    tone: BAR_TONES[i % BAR_TONES.length],
-                }))
-            return { label, key, items }
-        })
-    }, [appointments, today])
+    const { month, stock } = data
+    const visitPct = percent(month.visits, month.appointments || month.visits)
+    const completedPct = percent(month.completed, month.appointments)
+    const stockPct = percent(stock.in_stock, stock.items)
+    const monthStats = {
+        title: `Statistics on ${monthName(new Date(`${month.month}-01T00:00:00`))}`,
+        visitPct: Math.min(visitPct, 100),
+        completedPct: Math.min(completedPct, 100),
+        stockPct: Math.min(stockPct, 100),
+        overall: Math.min(Math.round((visitPct + completedPct + stockPct) / 3), 100),
+    }
 
-    const todaysSchedule = React.useMemo(() => {
-        const todayItems = appointments.filter(a => dateKey(a.appointment_date) === todayKey)
-        const upcomingItems = appointments.filter(a => dateKey(a.appointment_date) >= todayKey)
-        const source = todayItems.length > 0
-            ? todayItems
-            : upcomingItems.length > 0
-                ? upcomingItems
-                : appointments
-        return [...source]
-            .sort((a, b) => dateKey(a.appointment_date).localeCompare(dateKey(b.appointment_date)) || parseHour(a.start_time) - parseHour(b.start_time))
-            .slice(0, 6)
-    }, [appointments, todayKey])
+    const weekDays = DAY_LABELS.map((label, index) => {
+        const key = toKey(addDays(new Date(`${data.week.start}T00:00:00`), index))
+        const items = data.week.appointments.filter(a => a.date === key).map((a, i) => ({
+            id: a.appointment_id,
+            title: a.service_name || a.patient_name,
+            hour: parseHour(a.start_time),
+            tone: BAR_TONES[i % BAR_TONES.length],
+        }))
+        return { label, key, items }
+    })
+
+    const todaysSchedule = data.schedule
 
     function submitSearch(event: React.FormEvent) {
         event.preventDefault()
@@ -185,6 +159,9 @@ export default function Dashboard() {
                     />
                 </form>
             </div>
+
+            <SecurityAlerts />
+            <QuickActions />
 
             <div className="grid gap-8 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.9fr)]">
                 <div className="flex flex-col gap-3">

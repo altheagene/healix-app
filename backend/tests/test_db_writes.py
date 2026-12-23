@@ -75,14 +75,12 @@ def test_new_batch_logs_stock_against_itself(client, headers, db):
 
 
 def test_unreachable_database_is_reported_not_hidden(monkeypatch, tmp_path):
-    import sqlite3
-
     import pytest
 
     monkeypatch.setattr(connection, "database", str(tmp_path / "missing" / "x.db"))
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(connection.driver.OperationalError):
         connection.getprocess("SELECT 1", [])
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(connection.driver.OperationalError):
         connection.postprocess("UPDATE staff SET phone = ? WHERE staff_id = ?", ["1", 1])
 
 

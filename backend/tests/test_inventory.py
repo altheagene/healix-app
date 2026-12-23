@@ -1,8 +1,10 @@
 import csv
 import io
-from datetime import date, timedelta
+from datetime import timedelta
 
-TODAY = date.today()
+import clock
+
+TODAY = clock.today()
 SOON = (TODAY + timedelta(days=20)).isoformat()
 LATER = (TODAY + timedelta(days=200)).isoformat()
 PAST = (TODAY - timedelta(days=3)).isoformat()

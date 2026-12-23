@@ -2,15 +2,22 @@ import { apiFetch } from "../api";
 import React from "react";
 import Modal from "./modal";
 import { DISPOSITIONS, NOTIFY_METHODS, visitDateParts } from "../visitOutcomes";
+import { PdfPreview } from "./pdfbutton";
+import { clinicLogReport } from "../clinicLogPdf";
+import { LogAllergies, LogSection, LogSheet, LogSheetHeader } from "./clinicform";
+import ExcuseSlipDialog from "./excuseslip";
 
 /**
  * Details of one visit. Pass `visit` when the full record is already loaded (the patient
  * page), or `visitId` to load it (the Visit Records list carries no notes or vitals).
  */
-export default function ViewVisit(props: { visit?: any; visitId?: number; hideForm: () => void }) {
+export default function ViewVisit(props: { visit?: any; visitId?: number; patient?: any; hideForm: () => void }) {
   const [visitInfo, setVisitInfo] = React.useState<any>(props.visit ?? null);
   const [medicationDetails, setMedicationDetails] = React.useState<any[]>([]);
   const [error, setError] = React.useState("");
+  const [printing, setPrinting] = React.useState(false);
+  const [slipping, setSlipping] = React.useState(false);
+  const [allergies, setAllergies] = React.useState<string[]>([]);
 
   React.useEffect(() => {
     if (props.visit) {
@@ -32,86 +39,140 @@ export default function ViewVisit(props: { visit?: any; visitId?: number; hideFo
     }
   }, [visitInfo?.visit_id]);
 
+  React.useEffect(() => {
+    if (!visitInfo?.patient_id) return
+    apiFetch(`/getpatientallergies?idnum=${visitInfo.patient_id}`).then(res => res.json())
+      .then(data => setAllergies(Array.isArray(data) ? data.map((a: any) => a.allergy_name) : []));
+  }, [visitInfo?.patient_id]);
+
   const when = visitDateParts(visitInfo?.visit_datetime);
+  // The patient page passes the full record; the Visit Records list has what /getvisit sends.
+  const report = () => clinicLogReport({
+    ...visitInfo,
+    weight: visitInfo.Weight ?? visitInfo.weight,
+    temperature: visitInfo.Temperature ?? visitInfo.temperature,
+    patient: props.patient ?? visitInfo,
+    allergies,
+    medicines: medicationDetails.map(m => ({ name: m.supply_name, quantity: m.quantity, dose: m.dose, given_at: m.given_at })),
+  });
+
+  const patient = props.patient ?? visitInfo
+  const blank = (value: unknown) => (value === null || value === undefined || value === "" ? "—" : String(value))
+  const outcome = visitInfo?.disposition
+    ? `${DISPOSITIONS[visitInfo.disposition] || visitInfo.disposition}${visitInfo.referred_to ? ` (${visitInfo.referred_to})` : ""}`
+    : "Still in the clinic"
+  const notified = visitInfo?.parent_notified
+    ? `Yes, by ${(NOTIFY_METHODS[visitInfo.notified_method] || visitInfo.notified_method || "").toLowerCase()} at ${visitDateParts(visitInfo.notified_at).time}${visitInfo.notified_by ? ` (${visitInfo.notified_by})` : ""}`
+    : "No"
 
   return (
-    <Modal title="Visit details" onClose={props.hideForm} width={560}>
-      <div className="overflow-y-auto px-6 py-5">
+    <Modal title="Visit details" onClose={props.hideForm} width={600} square>
+      {printing && visitInfo && <PdfPreview report={report()} onClose={() => setPrinting(false)} />}
+      {slipping && visitInfo && <ExcuseSlipDialog visit={{ ...patient, ...visitInfo }} onClose={() => setSlipping(false)} />}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
         {error && <p role="alert" className="m-0 text-sm text-red-700">{error}</p>}
         {!visitInfo && !error && <p className="m-0 text-sm text-sage-500">Loading...</p>}
 
         {visitInfo && (
-          <>
-            <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 text-sm text-sage-700 sm:grid-cols-2">
-              <Row label="Patient" value={visitInfo.patient_name} />
-              <Row label="Date" value={`${when.date}${when.time ? ` · ${when.time}` : ""}`} />
-              <Row label="Service" value={visitInfo.service_name} />
-              <Row label="Attending" value={visitInfo.staff_name} />
-              <Row label="Weight" value={visitInfo.Weight} />
-              <Row label="Temperature" value={visitInfo.Temperature} />
-            </dl>
+          <LogSheet>
+            <LogSheetHeader formNo={visitInfo.visit_id} date={when.date}
+              time={visitDateParts(visitInfo.time_in || visitInfo.visit_datetime).time} patient={patient} />
 
-            {(visitInfo.complaint || visitInfo.assessment || visitInfo.treatment) && (
-              <section className="mt-5 space-y-1.5 border-t border-sage-100 pt-4 text-sm text-sage-700">
-                {visitInfo.complaint && <p className="m-0"><span className="font-semibold text-sage-900">Complaint:</span> {visitInfo.complaint}</p>}
-                {visitInfo.assessment && <p className="m-0"><span className="font-semibold text-sage-900">Assessment:</span> {visitInfo.assessment}</p>}
-                {visitInfo.treatment && <p className="m-0"><span className="font-semibold text-sage-900">Treatment:</span> {visitInfo.treatment}</p>}
-              </section>
-            )}
+            <LogAllergies allergies={allergies} />
 
-            {(visitInfo.disposition || visitInfo.time_in) && (
-              <section className="mt-5 space-y-1.5 border-t border-sage-100 pt-4 text-sm text-sage-700">
-                <p className="m-0"><span className="font-semibold text-sage-900">Outcome:</span>{" "}
-                  {visitInfo.disposition ? DISPOSITIONS[visitInfo.disposition] || visitInfo.disposition : "Still in the clinic"}
-                  {visitInfo.referred_to ? ` (${visitInfo.referred_to})` : ""}
-                </p>
-                {visitInfo.time_in && (
-                  <p className="m-0"><span className="font-semibold text-sage-900">In / out:</span> {visitDateParts(visitInfo.time_in).time}
-                    {visitInfo.time_out ? ` to ${visitDateParts(visitInfo.time_out).time}` : ""}</p>
-                )}
-                {visitInfo.picked_up_by && <p className="m-0"><span className="font-semibold text-sage-900">Picked up by:</span> {visitInfo.picked_up_by}</p>}
-                <p className="m-0"><span className="font-semibold text-sage-900">Parent notified:</span>{" "}
-                  {visitInfo.parent_notified
-                    ? `Yes, by ${(NOTIFY_METHODS[visitInfo.notified_method] || visitInfo.notified_method || "").toLowerCase()} at ${visitDateParts(visitInfo.notified_at).time}${visitInfo.notified_by ? ` (${visitInfo.notified_by})` : ""}`
-                    : "No"}
-                </p>
-              </section>
-            )}
+            <LogSection number={1} title="Visit">
+              <dl className="m-0 grid grid-cols-2 gap-3">
+                <Blank label="Type of visit" value={blank(visitInfo.service_name)} />
+                <Blank label="Attended by" value={blank(visitInfo.staff_name)} />
+              </dl>
+            </LogSection>
 
-            <section className="mt-5 border-t border-sage-100 pt-4">
-              <h3 className="m-0 mb-1.5 text-sm font-semibold text-sage-900">Notes</h3>
-              <p className="m-0 whitespace-pre-line text-sm text-sage-500">{visitInfo.notes || "No notes."}</p>
-            </section>
+            <LogSection number={2} title="Vital signs">
+              <dl className="m-0 grid grid-cols-3 gap-3 sm:grid-cols-5">
+                <Blank label="Temp." value={blank(visitInfo.Temperature ?? visitInfo.temperature)} unit="°C" />
+                <Blank label="BP" value={blank(visitInfo.blood_pressure)} unit="mmHg" />
+                <Blank label="Pulse" value={blank(visitInfo.pulse_rate)} unit="bpm" />
+                <Blank label="Resp." value={blank(visitInfo.respiratory_rate)} unit="/min" />
+                <Blank label="Weight" value={blank(visitInfo.Weight ?? visitInfo.weight)} unit="kg" />
+              </dl>
+            </LogSection>
 
-            <section className="mt-5 border-t border-sage-100 pt-4">
-              <h3 className="m-0 mb-2 text-sm font-semibold text-sage-900">Medicines</h3>
+            <LogSection number={3} title="Chief complaint"><Lines value={visitInfo.complaint} /></LogSection>
+            <LogSection number={4} title="Assessment / findings"><Lines value={visitInfo.assessment} /></LogSection>
+            <LogSection number={5} title="Intervention / treatment">
+              <Lines value={visitInfo.treatment} />
+              <p className="m-0 mb-1 mt-3 text-[10px] font-semibold uppercase tracking-wider text-sage-500">Medicines given</p>
               {medicationDetails.length > 0 ? (
-                <ul className="m-0 list-none space-y-1.5 p-0">
-                  {medicationDetails.map(med => (
-                    <li key={med.supply_name} className="flex items-center gap-2 text-sm text-sage-700">
-                      {med.quantity > 0 && (
-                        <span className="rounded-md bg-sage-100 px-1.5 py-0.5 text-xs font-medium text-sage-600">{med.quantity}×</span>
-                      )}
-                      <span>{med.supply_name}</span>
-                    </li>
-                  ))}
+                <ul className="m-0 list-none p-0 text-[13px]">
+                  {medicationDetails.map((med, index) => {
+                    const at = visitDateParts(med.given_at)
+                    const given = [med.dose, at.time && `given ${at.date === when.date ? "" : `${at.date}, `}${at.time}`,
+                      med.given_by_name && `by ${med.given_by_name}`].filter(Boolean).join(" · ")
+                    return (
+                      <li key={index} className="border-b border-sage-300 py-1">
+                        <div className="flex">
+                          <span className="flex-1">{med.supply_name}</span>
+                          {med.quantity > 0 && <span className="font-mono">× {med.quantity}</span>}
+                        </div>
+                        {given && <p className="m-0 text-xs text-sage-600">{given}</p>}
+                        {med.warning && (
+                          <p className="m-0 mt-1 rounded-sm bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                            {med.warning} <span className="font-semibold">Given anyway: {med.override_reason}</span>
+                          </p>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
-              ) : (
-                <p className="m-0 text-sm text-sage-500">No medicines given.</p>
-              )}
-            </section>
-          </>
+              ) : <p className="m-0 text-[13px] text-sage-400">None</p>}
+            </LogSection>
+            <LogSection number={6} title="Remarks"><Lines value={visitInfo.notes} /></LogSection>
+
+            <LogSection number={7} title="Disposition">
+              <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Blank label="Outcome" value={outcome} />
+                <Blank label="Time out" value={blank(visitDateParts(visitInfo.time_out).time)} />
+                {visitInfo.picked_up_by && <Blank label="Picked up by" value={visitInfo.picked_up_by} />}
+                <Blank label="Parent notified" value={notified} />
+              </dl>
+            </LogSection>
+          </LogSheet>
         )}
       </div>
+      {visitInfo && (
+        <div className="flex flex-shrink-0 justify-end gap-2 border-t border-sage-100 px-5 py-3">
+          <button type="button" onClick={() => setSlipping(true)}
+            className="inline-flex items-center gap-2 rounded-sm border border-sage-200 bg-white px-4 py-2 text-sm font-semibold text-sage-700 hover:bg-sage-50">
+            <i className="bi bi-file-earmark-text" aria-hidden="true" /> Excuse slip
+          </button>
+          <button type="button" onClick={() => setPrinting(true)}
+            className="inline-flex items-center gap-2 rounded-sm bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900">
+            <i className="bi bi-printer" aria-hidden="true" /> Print log form
+          </button>
+        </div>
+      )}
     </Modal>
   );
 }
 
-function Row({ label, value }: { label: string; value?: string | number | null }) {
+/** A filled-in blank: small label, the answer on a ruled line. */
+function Blank({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div>
-      <dt className="inline font-semibold text-sage-900">{label}: </dt>
-      <dd className="inline">{value === null || value === undefined || value === "" ? "-" : value}</dd>
+    <div className="min-w-0">
+      <dt className="text-[10px] font-semibold uppercase tracking-wider text-sage-500">{label}</dt>
+      <dd className="m-0 flex items-end gap-1 border-b border-sage-300 py-0.5 text-[13px] text-sage-900">
+        <span className="min-w-0 flex-1 break-words">{value}</span>
+        {unit && value !== "—" && <span className="text-[11px] text-sage-500">{unit}</span>}
+      </dd>
     </div>
+  )
+}
+
+/** Free text written on ruled lines, or an empty line when nothing was written. */
+function Lines({ value }: { value?: string | null }) {
+  return (
+    <p className="m-0 min-h-[28px] whitespace-pre-line bg-[repeating-linear-gradient(transparent,transparent_27px,#e3e9e5_28px)] text-[13px] leading-7 text-sage-900">
+      {value?.trim() || <span className="text-sage-400">—</span>}
+    </p>
   )
 }

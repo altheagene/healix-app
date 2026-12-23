@@ -3,6 +3,7 @@ student is still in the clinic, from check-in until an outcome is recorded."""
 
 from datetime import datetime
 
+import clock
 from db.connection import getprocess, postprocess
 
 DISPOSITIONS = {
@@ -21,10 +22,6 @@ NOTIFY_METHODS = {
     "email": "Email",
     "other": "Other",
 }
-
-
-def now_local():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def open_visits():
@@ -46,7 +43,7 @@ def open_visits():
         """,
         [],
     )
-    now = datetime.now()
+    now = clock.now()
     for row in rows:
         try:
             row["minutes_in_clinic"] = max(0, int((now - datetime.fromisoformat(row["time_in"])).total_seconds() // 60))
@@ -61,7 +58,7 @@ def visit_exists(visit_id):
 
 
 def record_outcome(visit_id, disposition, time_out=None, referred_to=None, picked_up_by=None, picked_up_at=None):
-    time_out = time_out or now_local()
+    time_out = time_out or clock.timestamp()
     return postprocess(
         """
         UPDATE visit_logs
@@ -86,5 +83,5 @@ def notify_parent(visit_id, method, notified_by):
         SET parent_notified = 1, notified_at = ?, notified_method = ?, notified_by = ?
         WHERE visit_id = ?
         """,
-        [now_local(), method, notified_by, visit_id],
+        [clock.timestamp(), method, notified_by, visit_id],
     )

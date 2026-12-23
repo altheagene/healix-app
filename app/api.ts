@@ -3,6 +3,10 @@ import { API_BASE_URL } from "./config";
 export const API_ERROR_EVENT = "api-error";
 // Fired with the number of reads still on their way, for the loading bar.
 export const API_ACTIVITY_EVENT = "api-activity";
+// Fired when the server says this person must choose a new password before anything else.
+export const PASSWORD_CHANGE_EVENT = "password-change-required";
+// Fired when the server says this person's role needs two-step sign-in set up first.
+export const MFA_SETUP_EVENT = "mfa-setup-required";
 let readsInFlight = 0;
 
 function trackRead(change: number) {
@@ -10,8 +14,12 @@ function trackRead(change: number) {
   window.dispatchEvent(new CustomEvent(API_ACTIVITY_EVENT, { detail: readsInFlight }));
 }
 
+// Only Healix's own pages send this; the server refuses cookie-signed writes without it.
+const CSRF_HEADER = { "X-Healix-CSRF": "1" };
+
 /**
- * Calls the API with the login token.
+ * Calls the API. The session rides along in an HttpOnly cookie the server sets, which
+ * page scripts cannot read, so nothing here ever touches the login token.
  *
  * When the server fails (5xx) or cannot be reached, this announces it with an
  * API_ERROR_EVENT, which the app shows as a banner, and hands the page the same safe
@@ -20,11 +28,7 @@ function trackRead(change: number) {
  */
 export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers || {});
-  const token = localStorage.getItem("token");
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  headers.set("X-Healix-CSRF", "1");
 
   const isRead = !options.method || options.method.toUpperCase() === "GET";
   let response: Response;
@@ -33,6 +37,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
+      credentials: "same-origin",
     });
   } catch {
     return failed(options, 503, "Can't reach the clinic server. Check your connection and try again.");
@@ -40,8 +45,13 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     if (isRead) trackRead(-1);
   }
 
+  if (response.status === 403) {
+    const body = await response.clone().json().catch(() => null);
+    if (body?.code === "password_change_required") window.dispatchEvent(new Event(PASSWORD_CHANGE_EVENT));
+    if (body?.code === "mfa_setup_required") window.dispatchEvent(new Event(MFA_SETUP_EVENT));
+  }
+
   if (response.status === 401 && path !== "/validateuser") {
-    localStorage.removeItem("token");
     localStorage.setItem("loggedIn", "false");
     window.dispatchEvent(new Event("auth-expired"));
   }
@@ -52,6 +62,17 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   }
 
   return response;
+}
+
+/** Tells the server this session is still in use, without the loading bar or error banner. */
+export function keepAlive() {
+  if (localStorage.getItem("loggedIn") !== "true") return;
+  // The server re-signs the session cookie on its reply, so it does not time out.
+  fetch(`${API_BASE_URL}/me`, { headers: CSRF_HEADER, credentials: "same-origin" })
+    .then(response => {
+      if (response.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    })
+    .catch(() => { /* offline for now; the next request will say so */ });
 }
 
 function failed(options: RequestInit, status: number, message: string): Response {

@@ -22,7 +22,7 @@ export const dangerButton = `${buttonBase} bg-red-700 text-white hover:bg-red-80
 /** A dialog whose body is a form: Enter submits, Escape cancels, the footer stays visible. */
 export function ModalForm({
     title, onClose, onSubmit, submitLabel = "Save", saving = false, savingLabel = "Saving...", error, width = 560,
-    submitDisabled = false, danger = false, footerStart, children,
+    submitDisabled = false, danger = false, footerStart, square = false, children,
 }: {
     title: string
     onClose: () => void
@@ -36,10 +36,13 @@ export function ModalForm({
     danger?: boolean
     /** Something to show at the left of the footer, such as a "Delete" link. */
     footerStart?: React.ReactNode
+    /** Square corners and buttons, for clinical forms. */
+    square?: boolean
     children: React.ReactNode
 }) {
+    const corners = square ? " rounded-sm!" : ""
     return (
-        <Modal title={title} onClose={onClose} width={width}>
+        <Modal title={title} onClose={onClose} width={width} square={square}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); if (!saving) onSubmit() }}
                 className="flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
@@ -48,8 +51,8 @@ export function ModalForm({
                 </div>
                 <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-t border-sage-100 bg-white px-6 py-4">
                     <div className="mr-auto">{footerStart}</div>
-                    <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-                    <button type="submit" disabled={saving || submitDisabled} className={danger ? dangerButton : primaryButton}>
+                    <button type="button" onClick={onClose} className={secondaryButton + corners}>Cancel</button>
+                    <button type="submit" disabled={saving || submitDisabled} className={(danger ? dangerButton : primaryButton) + corners}>
                         {saving ? savingLabel : submitLabel}
                     </button>
                 </div>

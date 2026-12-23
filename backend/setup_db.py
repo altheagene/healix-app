@@ -5,12 +5,11 @@ Run once on a new machine:  python setup_db.py
 
 import getpass
 import os
-import sqlite3
 import sys
 
 from werkzeug.security import generate_password_hash
 
-from db.connection import database
+from db.connection import connect, database
 from roles import ADMIN, ROLES
 
 
@@ -19,7 +18,7 @@ def main():
         sys.exit(f"{database} already exists. Move it away first if you really want a fresh one.")
 
     schema = os.path.join(os.path.dirname(os.path.abspath(__file__)), "db", "schema.sql")
-    conn = sqlite3.connect(database)
+    conn = connect(database)
     with open(schema, encoding="utf-8") as f:
         conn.executescript(f.read())
     conn.executemany(

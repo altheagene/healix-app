@@ -25,6 +25,10 @@ export const REASONS: Record<string, string> = {
 // Until a nurse sets an item's own level, it needs reordering at this count or below.
 export const DEFAULT_REORDER_LEVEL = 20
 
+// Until a nurse sets a medicine's own hours, a repeat sooner than this is warned about.
+// Must match backend/models/medicine_safety.py.
+export const DEFAULT_MIN_HOURS = 4
+
 // Suggestions only; any unit can be typed.
 export const UNITS = ["tablets", "capsules", "sachets", "bottles", "tubes", "pieces", "pairs", "rolls", "boxes", "packs"]
 

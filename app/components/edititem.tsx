@@ -13,6 +13,9 @@ export default function EditItem(props: any) {
         unit: details.unit || "",
         reorder_level: details.reorder_level == null ? "" : String(details.reorder_level),
         auto_deduct: Boolean(details.auto_deduct),
+        category_id: details.category_id,
+        active_ingredients: details.active_ingredients || "",
+        min_hours: details.min_hours == null ? "" : String(details.min_hours),
     })
     const [saving, setSaving] = React.useState(false)
     const [error, setError] = React.useState("")

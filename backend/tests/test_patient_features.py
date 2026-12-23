@@ -1,9 +1,11 @@
-import sqlite3
-from datetime import date, timedelta
+from db.connection import connect
+from datetime import timedelta
+
+import clock
 
 from conftest import STUDENTS
 
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def _add_patient(client, h, student_id, first, last, **extra):
@@ -134,7 +136,7 @@ def test_check_in_finds_existing_patient(client, headers):
 
 
 def test_check_in_falls_back_to_the_registry(client, headers):
-    conn = sqlite3.connect(STUDENTS)
+    conn = connect(STUDENTS)
     conn.execute("INSERT INTO students VALUES ('S-9000', 'Lea')")
     conn.commit()
     conn.close()
@@ -142,7 +144,7 @@ def test_check_in_falls_back_to_the_registry(client, headers):
         result = client.get("/checkin?student_id=S-9000", headers=headers("staff")).json
         assert result == {"status": "student", "student": {"student_id": "S-9000", "first_name": "Lea"}}
     finally:
-        conn = sqlite3.connect(STUDENTS)
+        conn = connect(STUDENTS)
         conn.execute("DELETE FROM students WHERE student_id = 'S-9000'")
         conn.commit()
         conn.close()

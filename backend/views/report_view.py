@@ -128,11 +128,11 @@ def inventory_logs_csv(logs):
     return _csv_response("inventory_logs.csv", headers, rows)
 
 
-def clinic_visits_csv(visits):
+def clinic_visits_csv(visits, with_notes):
     headers = [
         "Visit ID",
         "Visit Datetime",
-        "Notes",
+        *(["Notes"] if with_notes else []),
         "Service ID",
         "Service Name",
         "Patient ID",
@@ -144,7 +144,7 @@ def clinic_visits_csv(visits):
         [
             str(visit["visit_id"]),
             str(visit["visit_datetime"]),
-            visit["notes"] or "",
+            *([visit["notes"] or ""] if with_notes else []),
             str(visit["service_id"]),
             visit["service_name"] or "",
             str(visit["patient_id"]),

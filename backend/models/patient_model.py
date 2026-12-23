@@ -1,9 +1,9 @@
 """Patient, allergy, and condition queries. No Flask code lives here."""
 
-from datetime import date, timedelta
-from sqlite3 import Row, connect
+from datetime import timedelta
 
-from db.connection import REJECTED_WRITE, database, getprocess, studentdb
+import clock
+from db.connection import REJECTED_WRITE, Row, connect, database, getprocess, studentdb
 from db.dbhelper import addrecord, checked_columns, deletemedical, updaterecord
 from school import BASIC_EDUCATION, STAGES
 
@@ -91,7 +91,7 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
     escaped = query.strip().lower().replace("!", "!!").replace("%", "!%").replace("_", "!_")
     params = {
         "like": f"%{escaped}%",
-        "frequent_since": (date.today() - timedelta(days=FREQUENT_WINDOW_DAYS)).isoformat(),
+        "frequent_since": (clock.today() - timedelta(days=FREQUENT_WINDOW_DAYS)).isoformat(),
         "frequent": FREQUENT_VISITS,
     }
     clauses = [_SEARCH, "archived = 1" if filters.get("archived") else "archived = 0"]
@@ -118,7 +118,7 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
         clauses.append("condition_count > 0")
     if filters.get("visited_within"):
         clauses.append("last_visit >= :visited_since")
-        params["visited_since"] = (date.today() - timedelta(days=int(filters["visited_within"]))).isoformat()
+        params["visited_since"] = (clock.today() - timedelta(days=int(filters["visited_within"]))).isoformat()
     if filters.get("flag") == "frequent":
         clauses.append("recent_visits >= :frequent")
     elif filters.get("flag") == "missing_info":
@@ -192,7 +192,8 @@ def patient_timeline(patient_id):
                v.disposition, v.referred_to, v.picked_up_by, v.parent_notified, v.notified_method, v.time_out,
                v.Weight AS weight, v.Temperature AS temperature, s.service_name,
                st.first_name || ' ' || st.last_name AS staff_name,
-               (SELECT group_concat(m.quantity || ' x ' || su.supply_name, ', ')
+               (SELECT group_concat(CASE WHEN m.quantity > 0 THEN m.quantity || ' x ' ELSE '' END || su.supply_name
+                                    || CASE WHEN m.dose IS NOT NULL THEN ' (' || m.dose || ')' ELSE '' END, ', ')
                   FROM medication_details m JOIN supplies su ON su.supply_id = m.supply_id
                  WHERE m.visit_id = v.visit_id) AS medicines
         FROM visit_logs v

@@ -1,17 +1,27 @@
 """Staff queries. This file talks to the database and does not know about HTTP."""
 
+import clock
 from db.connection import getprocess, postprocess
 from db.dbhelper import addrecord, getrecord, updaterecord
 from passwords import hash_password
 from roles import ROLES, role_name
 
 
+# Never sent to the browser.
+SECRET_COLUMNS = ("password", "token_version", "totp_secret", "totp_pending_secret", "totp_last_step")
+
+
+def public_staff(row):
+    """A staff row without its secrets; says whether two-step sign-in is on instead."""
+    row = dict(row)
+    row["mfa_enabled"] = bool(row.pop("totp_enabled", 0))
+    for column in SECRET_COLUMNS:
+        row.pop(column, None)
+    return row
+
+
 def find_staff(staff_id):
-    rows = getrecord("staff", staff_id=staff_id)
-    for row in rows:
-        row.pop("password", None)
-        row.pop("token_version", None)
-    return rows
+    return [public_staff(row) for row in getrecord("staff", staff_id=staff_id)]
 
 
 def list_staff_categories():
@@ -39,12 +49,12 @@ def list_staff_with_categories():
             s.username,
             s.is_active,
             -- The audit log is kept in UTC; the page shows the clinic's own time.
-            (SELECT datetime(MAX(a.created_at), 'localtime') FROM audit_logs a
-             WHERE a.staff_id = s.staff_id AND a.action = 'login') AS last_login
+            (SELECT datetime(MAX(a.created_at), ?) FROM audit_logs a
+             WHERE a.staff_id = s.staff_id AND a.action IN ('login', 'login_code')) AS last_login
             FROM staff s
             ORDER BY s.is_active DESC, lower(s.last_name), lower(s.first_name)
             """
-    return _attach_role(getprocess(sql, []))
+    return _attach_role(getprocess(sql, [clock.SQL_FROM_UTC]))
 
 
 def find_user_by_username(username):
@@ -84,7 +94,7 @@ def ensure_session_column():
 def get_session_staff(staff_id):
     """The signed-in staff member, or None. A switched-off account has no session."""
     rows = getprocess(
-        "SELECT staff_id, username, staff_category_id, token_version FROM staff"
+        "SELECT staff_id, username, staff_category_id, token_version, must_change_password, totp_enabled FROM staff"
         " WHERE staff_id = ? AND coalesce(is_active, 1) = 1",
         [staff_id],
     )
@@ -125,5 +135,12 @@ def end_sessions(staff_id):
     )
 
 
-def update_staff_password(staff_id, password):
-    return updaterecord("staff", staff_id=staff_id, password=hash_password(password))
+def update_staff_password(staff_id, password, must_change=False):
+    """must_change: someone else chose it, so they are asked to pick their own at next sign-in."""
+    return updaterecord(
+        "staff", staff_id=staff_id, password=hash_password(password), must_change_password=int(must_change)
+    )
+
+
+def require_password_change(staff_id):
+    return updaterecord("staff", staff_id=staff_id, must_change_password=1)

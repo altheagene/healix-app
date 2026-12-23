@@ -54,7 +54,8 @@ def test_my_activity_shows_my_changes_and_failed_sign_ins_only(client, headers, 
     rows = client.get("/myactivity", headers=nurse).json
     actions = [row["action"] for row in rows]
     assert actions[0] == "patient_update"
-    assert "login" in actions and "login_failed" in actions
+    # Nurses sign in with a code too, so the finished sign-in is logged as login_code.
+    assert "login_code" in actions and "login_failed" in actions
     assert "patient_view" not in actions
     assert actions.count("patient_update") == 1
     assert set(rows[0]) == {"audit_id", "created_at", "action", "resource", "success"}

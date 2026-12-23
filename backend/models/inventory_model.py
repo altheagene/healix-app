@@ -3,10 +3,10 @@
 Every change to a batch's stock goes through move_stock, which writes the change and its
 log row (reason, who, when) in the same transaction, so the log always explains the count."""
 
-from datetime import date, datetime, timedelta
-from sqlite3 import connect
+from datetime import timedelta
 
-from db.connection import REJECTED_WRITE, database, getprocess, postprocess
+import clock
+from db.connection import REJECTED_WRITE, connect, database, getprocess, postprocess
 from db.dbhelper import addrecord, checked_columns, getall, updaterecord
 
 # Must match app/inventory.ts.
@@ -36,17 +36,14 @@ DEFAULT_REORDER_LEVEL = 20
 FIRST_TO_EXPIRE = "(expiration_date IS NULL OR expiration_date = ''), expiration_date, batch_id"
 
 
-def _now():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
 def log_movement(cursor, batch_id, item_in, item_out, reason, staff_id=None, visit_id=None, note=None):
     cursor.execute(
         """
         INSERT INTO inventory (inv_date, created_at, batch_id, item_in, item_out, reason, note, staff_id, visit_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (date.today().isoformat(), _now(), batch_id, int(item_in), int(item_out), reason, note, staff_id, visit_id),
+        (clock.today().isoformat(), clock.timestamp(), batch_id, int(item_in), int(item_out),
+         reason, note, staff_id, visit_id),
     )
 
 
@@ -65,8 +62,8 @@ def list_batches(supply_id):
 
 def supply_details(supply_id):
     sql = """
-    SELECT s.supply_id, s.supply_name, s.description, c.category_name, s.brand, s.auto_deduct,
-           s.unit, s.reorder_level
+    SELECT s.supply_id, s.supply_name, s.description, s.category_id, c.category_name, s.brand, s.auto_deduct,
+           s.unit, s.reorder_level, s.active_ingredients, s.min_hours
     FROM supplies s
     INNER JOIN supplies_categories c on  s.category_id = c.category_id
     WHERE s.supply_id = ?
@@ -156,7 +153,7 @@ def _reorder_level(row):
 def inventory_alerts(days=60):
     """What needs the nurse's attention: stock that expires within `days`, expired
     stock still waiting to be disposed of, and items at or below their reorder level."""
-    today = date.today()
+    today = clock.today()
     batch_columns = """
         b.batch_id, b.batch_number, b.expiration_date, b.stock_level,
         s.supply_id, s.supply_name, s.unit
@@ -281,7 +278,7 @@ def expire_batches():
           AND expiration_date IS NOT NULL AND expiration_date != ''
           AND expiration_date < ?
         """,
-        [date.today().isoformat()],
+        [clock.today().isoformat()],
     )
 
 

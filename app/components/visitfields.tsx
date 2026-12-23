@@ -1,12 +1,19 @@
 import React from "react"
 import { withUnit } from "../inventory"
-import { Field, Section, inputClass, selectClass, textareaClass } from "./form"
+import type { MedicineCheck, MedicineRow, MedicineWarning } from "../medicineCheck"
+import { localDateTime } from "../visitOutcomes"
+import { LogAllergies, LogField, LogSection, lineInput, lineTextarea } from "./clinicform"
+
+// Ruled lines like the rest of the form, not boxes.
+const boxInput = lineInput
 
 export interface MedicineChoice { supply_id: number; supply_name: string; unit?: string | null; available_stock: number; auto_deduct: number | boolean }
-export interface MedicineRow { supply_id: number | null; quantity: number; auto_deduct?: boolean | number }
 
-/** Service, staff, vitals, what happened and medicines: shared by Add and Edit visit. */
-export default function VisitFields({ details, onChange, services, staff, medicines, rows, onRowsChange, allergies, extraService }: {
+/**
+ * The body of the clinic log form, shared by Record and Edit visit: the visit, vital signs,
+ * complaint, assessment, treatment with medicines given, and remarks, as numbered parts.
+ */
+export default function VisitFields({ details, onChange, services, staff, medicines, rows, onRowsChange, check, allergies, extraService }: {
     details: Record<string, any>
     onChange: (patch: Record<string, any>) => void
     services: { service_id: number; service_name: string }[]
@@ -14,78 +21,82 @@ export default function VisitFields({ details, onChange, services, staff, medici
     medicines: MedicineChoice[]
     rows: MedicineRow[]
     onRowsChange: (rows: MedicineRow[]) => void
+    check: MedicineCheck
     allergies: { allergy_name: string }[]
     /** Shown under the service picker, e.g. a way to add a new service. */
     extraService?: React.ReactNode
 }) {
     const value = (key: string) => details?.[key] ?? ""
+    const vital = (key: string, label: string, unit: string, placeholder: string, inputMode: "decimal" | "text" = "decimal") => (
+        <LogField label={label} htmlFor={`visit-${key}`} unit={unit}>
+            <input id={`visit-${key}`} inputMode={inputMode} className={lineInput} value={value(key)} placeholder={placeholder}
+                onChange={(e) => onChange({ [key]: e.target.value })} />
+        </LogField>
+    )
     return (
         <>
-            <Section title="Visit">
-                <div>
-                    <Field label="Service" htmlFor="visit-service" required>
-                        <select id="visit-service" className={selectClass} value={value("service_id")}
-                            onChange={(e) => onChange({ service_id: parseInt(e.target.value, 10) })}>
-                            {services.map(s => <option key={s.service_id} value={s.service_id}>{s.service_name}</option>)}
-                        </select>
-                    </Field>
-                    {extraService}
-                </div>
-                <Field label="Attending" htmlFor="visit-staff" required>
-                    <select id="visit-staff" className={selectClass} value={value("staff_id")}
-                        onChange={(e) => onChange({ staff_id: parseInt(e.target.value, 10) })}>
-                        {staff.map(p => (
-                            <option key={p.staff_id} value={p.staff_id}>
-                                {p.first_name} {p.last_name}{p.is_active === 0 ? " (left)" : ""}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-            </Section>
+            <LogAllergies allergies={allergies.map(a => a.allergy_name)} />
 
-            <Section title="Vitals" description="Leave blank if not taken.">
-                <Field label="Weight (kg)" htmlFor="visit-weight" optional>
-                    <input id="visit-weight" inputMode="decimal" className={inputClass} value={value("weight")} placeholder="e.g. 42"
-                        onChange={(e) => onChange({ weight: e.target.value })} />
-                </Field>
-                <Field label="Temperature (°C)" htmlFor="visit-temperature" optional>
-                    <input id="visit-temperature" inputMode="decimal" className={inputClass} value={value("temperature")} placeholder="e.g. 37.2"
-                        onChange={(e) => onChange({ temperature: e.target.value })} />
-                </Field>
-            </Section>
-
-            <Section title="What happened">
-                <Field label="Chief complaint" htmlFor="visit-complaint" required className="sm:col-span-2">
-                    <input id="visit-complaint" className={inputClass} value={value("complaint")} placeholder="e.g. Headache, fever, sprained ankle"
-                        onChange={(e) => onChange({ complaint: e.target.value })} />
-                </Field>
-                <Field label="Assessment" htmlFor="visit-assessment" optional>
-                    <textarea id="visit-assessment" rows={2} className={textareaClass} value={value("assessment")}
-                        onChange={(e) => onChange({ assessment: e.target.value })} />
-                </Field>
-                <Field label="Treatment" htmlFor="visit-treatment" optional>
-                    <textarea id="visit-treatment" rows={2} className={textareaClass} value={value("treatment")}
-                        onChange={(e) => onChange({ treatment: e.target.value })} />
-                </Field>
-            </Section>
-
-            <Section title="Medicines given" columns={1}>
-                {allergies.length > 0 && (
-                    <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                        <i className="bi bi-exclamation-octagon-fill mt-0.5" aria-hidden="true" />
-                        <p className="m-0">
-                            <span className="font-semibold">Allergic to {allergies.map(a => a.allergy_name).join(", ")}.</span>{" "}
-                            Check every medicine against this.
-                        </p>
+            <LogSection number={1} title="Visit">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <LogField label="Type of visit" htmlFor="visit-service" required>
+                            <select id="visit-service" className={lineInput} value={value("service_id")}
+                                onChange={(e) => onChange({ service_id: parseInt(e.target.value, 10) })}>
+                                {services.map(s => <option key={s.service_id} value={s.service_id}>{s.service_name}</option>)}
+                            </select>
+                        </LogField>
+                        {extraService}
                     </div>
-                )}
-                <MedicineRows medicines={medicines} rows={rows} onChange={onRowsChange} />
-            </Section>
+                    <LogField label="Attended by" htmlFor="visit-staff" required>
+                        <select id="visit-staff" className={lineInput} value={value("staff_id")}
+                            onChange={(e) => onChange({ staff_id: parseInt(e.target.value, 10) })}>
+                            {staff.map(p => (
+                                <option key={p.staff_id} value={p.staff_id}>
+                                    {p.first_name} {p.last_name}{p.is_active === 0 ? " (left)" : ""}
+                                </option>
+                            ))}
+                        </select>
+                    </LogField>
+                </div>
+            </LogSection>
 
-            <Field label="Other notes" htmlFor="visit-notes" optional>
-                <textarea id="visit-notes" rows={3} className={textareaClass} value={value("notes")}
+            <LogSection number={2} title="Vital signs" note="Leave blank if not taken">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+                    {vital("temperature", "Temperature", "°C", "37.0")}
+                    {vital("blood_pressure", "Blood pressure", "mmHg", "110/70", "text")}
+                    {vital("pulse_rate", "Pulse rate", "bpm", "80")}
+                    {vital("respiratory_rate", "Resp. rate", "/min", "18")}
+                    {vital("weight", "Weight", "kg", "42")}
+                </div>
+            </LogSection>
+
+            <LogSection number={3} title="Chief complaint">
+                <LogField label="What brought the student in" htmlFor="visit-complaint" required>
+                    <input id="visit-complaint" className={lineInput} value={value("complaint")} placeholder="e.g. Headache, fever, sprained ankle"
+                        onChange={(e) => onChange({ complaint: e.target.value })} />
+                </LogField>
+            </LogSection>
+
+            <LogSection number={4} title="Assessment / findings">
+                <label htmlFor="visit-assessment" className="sr-only">Assessment or findings</label>
+                <textarea id="visit-assessment" rows={2} className={lineTextarea} value={value("assessment")}
+                    onChange={(e) => onChange({ assessment: e.target.value })} />
+            </LogSection>
+
+            <LogSection number={5} title="Intervention / treatment">
+                <label htmlFor="visit-treatment" className="sr-only">Intervention or treatment</label>
+                <textarea id="visit-treatment" rows={2} className={lineTextarea} value={value("treatment")}
+                    onChange={(e) => onChange({ treatment: e.target.value })} />
+                <p className="m-0 mb-2 mt-4 text-[10px] font-semibold uppercase tracking-wider text-sage-500">Medicines given</p>
+                <MedicineRows medicines={medicines} rows={rows} onChange={onRowsChange} check={check} visitDatetime={value("visit_datetime")} />
+            </LogSection>
+
+            <LogSection number={6} title="Remarks">
+                <label htmlFor="visit-notes" className="sr-only">Remarks</label>
+                <textarea id="visit-notes" rows={2} className={lineTextarea} value={value("notes")}
                     onChange={(e) => onChange({ notes: e.target.value })} />
-            </Field>
+            </LogSection>
         </>
     )
 }
@@ -94,7 +105,15 @@ function counted(medicine?: MedicineChoice) {
     return Boolean(medicine && Number(medicine.auto_deduct))
 }
 
-function MedicineRows({ medicines, rows, onChange }: { medicines: MedicineChoice[]; rows: MedicineRow[]; onChange: (rows: MedicineRow[]) => void }) {
+const smallLabel = "block text-[10px] font-semibold uppercase tracking-wider text-sage-500"
+
+function MedicineRows({ medicines, rows, onChange, check, visitDatetime }: {
+    medicines: MedicineChoice[]
+    rows: MedicineRow[]
+    onChange: (rows: MedicineRow[]) => void
+    check: MedicineCheck
+    visitDatetime: string
+}) {
     if (!medicines.length && !rows.length) {
         return <p className="m-0 text-sm text-sage-500">No medicines are in stock.</p>
     }
@@ -104,47 +123,121 @@ function MedicineRows({ medicines, rows, onChange }: { medicines: MedicineChoice
     function choose(index: number, supplyId: number) {
         const medicine = medicines.find(m => m.supply_id === supplyId)
         // Items not counted one by one (a bottle, a tube) are recorded without a quantity.
-        update(index, { supply_id: supplyId, auto_deduct: counted(medicine), quantity: counted(medicine) ? rows[index].quantity || 1 : 0 })
+        // A dose or reason written for the medicine before does not carry over.
+        update(index, {
+            supply_id: supplyId || null, supply_name: medicine?.supply_name, auto_deduct: counted(medicine),
+            quantity: counted(medicine) ? rows[index].quantity || 1 : 0, dose: "", override_reason: "",
+        })
+    }
+    function add() {
+        // Now, unless this is a visit from another day being written up or corrected.
+        const now = localDateTime()
+        const given_at = !visitDatetime || visitDatetime.slice(0, 10) === now.slice(0, 10) ? now : visitDatetime
+        onChange([...rows, { supply_id: null, quantity: 0, dose: "", given_at, override_reason: "" }])
     }
     return (
         <div className="space-y-2">
             {rows.map((row, index) => {
                 const medicine = medicines.find(m => m.supply_id === Number(row.supply_id))
+                const isCounted = medicine ? counted(medicine) : Boolean(Number(row.auto_deduct))
+                const warnings = check.forRow(index)
                 return (
-                    <div key={index} className="flex flex-wrap items-end gap-2 rounded-xl border border-sage-200 bg-sage-50/60 p-3">
-                        <div className="min-w-[12rem] flex-1">
-                            <label htmlFor={`med-${index}`} className="mb-1 block text-xs font-semibold text-sage-700">Medicine</label>
-                            <select id={`med-${index}`} className={selectClass} value={row.supply_id ?? ""} onChange={(e) => choose(index, Number(e.target.value))}>
-                                {medicines.map(m => (
-                                    <option key={m.supply_id} value={m.supply_id}>{m.supply_name} ({withUnit(m.available_stock, m.unit)} left)</option>
-                                ))}
-                            </select>
-                        </div>
-                        {counted(medicine) ? (
-                            <div className="w-28">
-                                <label htmlFor={`med-qty-${index}`} className="mb-1 block text-xs font-semibold text-sage-700">How many</label>
-                                <input id={`med-qty-${index}`} type="number" min={1} max={medicine?.available_stock} className={inputClass} value={row.quantity}
-                                    onChange={(e) => {
-                                        const n = parseInt(e.target.value, 10)
-                                        update(index, { quantity: Number.isNaN(n) ? 1 : Math.max(1, Math.min(n, medicine?.available_stock ?? n)) })
-                                    }} />
+                    <div key={index} className="border-b border-sage-200 pb-3">
+                        <div className="flex flex-wrap items-end gap-2">
+                            <div className="min-w-[12rem] flex-1">
+                                <label htmlFor={`med-${index}`} className={smallLabel}>Medicine</label>
+                                <select id={`med-${index}`} className={boxInput} value={row.supply_id ?? ""} onChange={(e) => choose(index, Number(e.target.value))}>
+                                    <option value="">Choose a medicine</option>
+                                    {row.supply_id && !medicine && <option value={row.supply_id}>{row.supply_name || "Saved medicine"} (none left)</option>}
+                                    {medicines.map(m => (
+                                        <option key={m.supply_id} value={m.supply_id}>{m.supply_name} ({withUnit(m.available_stock, m.unit)} left)</option>
+                                    ))}
+                                </select>
                             </div>
-                        ) : (
-                            <p className="m-0 w-28 pb-2.5 text-xs text-sage-500">Not counted</p>
+                            {!row.supply_id ? null : isCounted ? (
+                                <div className="w-24">
+                                    <label htmlFor={`med-qty-${index}`} className={smallLabel}>How many</label>
+                                    <input id={`med-qty-${index}`} type="number" min={1} max={medicine?.available_stock} className={boxInput} value={row.quantity}
+                                        onChange={(e) => {
+                                            const n = parseInt(e.target.value, 10)
+                                            update(index, { quantity: Number.isNaN(n) ? 1 : Math.max(1, Math.min(n, medicine?.available_stock ?? n)) })
+                                        }} />
+                                </div>
+                            ) : (
+                                <p className="m-0 w-24 pb-2 text-xs text-sage-500">Not counted</p>
+                            )}
+                            <button type="button" onClick={() => onChange(rows.filter((_, i) => i !== index))} aria-label={`Remove ${medicine?.supply_name || row.supply_name || "medicine"}`}
+                                className="flex h-[34px] w-[34px] flex-shrink-0 items-center justify-center rounded-sm text-red-600 transition hover:bg-red-50">
+                                <i className="bi bi-trash" aria-hidden="true" />
+                            </button>
+                        </div>
+                        {row.supply_id && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                <div className="min-w-[10rem] flex-1">
+                                    <label htmlFor={`med-dose-${index}`} className={smallLabel}>Dose</label>
+                                    <input id={`med-dose-${index}`} className={boxInput} maxLength={80} value={row.dose ?? ""} placeholder="e.g. 500 mg, 5 mL, thin layer"
+                                        onChange={(e) => update(index, { dose: e.target.value })} />
+                                </div>
+                                <div className="w-52">
+                                    <label htmlFor={`med-time-${index}`} className={smallLabel}>Time given</label>
+                                    <input id={`med-time-${index}`} type="datetime-local" className={boxInput} value={(row.given_at ?? "").slice(0, 16).replace(" ", "T")}
+                                        onChange={(e) => update(index, { given_at: e.target.value })} />
+                                </div>
+                            </div>
                         )}
-                        <button type="button" onClick={() => onChange(rows.filter((_, i) => i !== index))} aria-label={`Remove ${medicine?.supply_name || "medicine"}`}
-                            className="flex h-[42px] w-[42px] flex-shrink-0 items-center justify-center rounded-xl text-red-600 transition hover:bg-red-50">
-                            <i className="bi bi-trash" aria-hidden="true" />
-                        </button>
+                        <div aria-live="polite">
+                            {warnings.length > 0 && (
+                                <MedicineWarnings warnings={warnings} id={`med-reason-${index}`} reason={row.override_reason ?? ""}
+                                    onReason={(override_reason) => update(index, { override_reason })} />
+                            )}
+                        </div>
                     </div>
                 )
             })}
+            {check.failed && (
+                <p role="status" className="m-0 text-xs text-amber-800">
+                    Could not check these medicines just now. Check allergies and earlier doses yourself; they are checked again when you save.
+                </p>
+            )}
             {medicines.length > 0 && (
-                <button type="button"
-                    onClick={() => onChange([...rows, { supply_id: medicines[0].supply_id, auto_deduct: counted(medicines[0]), quantity: counted(medicines[0]) ? 1 : 0 }])}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">
+                <button type="button" onClick={add}
+                    className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">
                     <i className="bi bi-plus-lg" aria-hidden="true" /> Add a medicine
                 </button>
+            )}
+        </div>
+    )
+}
+
+const WARNING_TONES = {
+    allergy: { box: "bg-red-50 text-red-800", icon: "bi-exclamation-octagon-fill" },
+    repeat: { box: "bg-amber-50 text-amber-900", icon: "bi-clock-history" },
+    info: { box: "bg-sage-50 text-sage-700", icon: "bi-info-circle" },
+}
+
+/** What the safety check found for one medicine, and room to say why it is given anyway. */
+function MedicineWarnings({ warnings, id, reason, onReason }: {
+    warnings: MedicineWarning[]
+    id: string
+    reason: string
+    onReason: (reason: string) => void
+}) {
+    return (
+        <div className="mt-2 space-y-1.5">
+            {warnings.map((warning, i) => {
+                const tone = WARNING_TONES[warning.level === "info" ? "info" : warning.kind]
+                return (
+                    <p key={i} className={`m-0 flex gap-2 rounded-sm px-3 py-2 text-[13px] ${tone.box}`}>
+                        <i className={`bi ${tone.icon} mt-px`} aria-hidden="true" /><span>{warning.message}</span>
+                    </p>
+                )
+            })}
+            {warnings.some(w => w.needs_reason) && (
+                <div>
+                    <label htmlFor={id} className={smallLabel}>Reason for giving it anyway <span className="text-red-600" aria-hidden="true">*</span></label>
+                    <input id={id} required className={boxInput} maxLength={300} value={reason} placeholder="e.g. Doctor confirmed it is safe for this student"
+                        onChange={(e) => onReason(e.target.value)} />
+                </div>
             )}
         </div>
     )

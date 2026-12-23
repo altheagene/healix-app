@@ -1,8 +1,9 @@
 """The Visit Records page: search, filter, sort and page visits on the server, so the
 browser only ever receives one page of list columns, never everyone's notes."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
+import clock
 from db.connection import getprocess
 from school import BASIC_EDUCATION, STAGES
 
@@ -94,7 +95,7 @@ def search_visits(filters, dispositions, page=1, page_size=20, sort="date", dire
         """,
         {**params, "limit": page_size, "offset": (page - 1) * page_size},
     )
-    today = date.today()
+    today = clock.today()
     week_start = today - timedelta(days=today.weekday())
     stats = getprocess(
         f"""
@@ -125,7 +126,8 @@ def get_visit(visit_id):
     rows = getprocess(
         f"""
         SELECT v.*, v.Weight, v.Temperature, {PATIENT_NAME_SQL} AS patient_name,
-               p.first_name, p.last_name, p.student_id, p.department, p.level, p.strand,
+               p.first_name, p.middle_name, p.last_name, p.student_id, p.department, p.level, p.strand,
+               p.birthday, p.sex,
                p.emergency_contact_name, p.emergency_contact_phone,
                s.service_name, trim(coalesce(st.first_name, '') || ' ' || coalesce(st.last_name, '')) AS staff_name
         {_FROM}

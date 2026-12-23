@@ -1,5 +1,6 @@
 """Appointment queries. This file talks to SQLite and does not know about HTTP."""
 
+import clock
 from db.connection import getprocess
 from db.dbhelper import addrecord, updaterecord
 
@@ -32,9 +33,9 @@ def list_appointments_today():
     sql = """
         SELECT *
         FROM appointments
-        WHERE appointment_date LIKE date('now');
+        WHERE appointment_date LIKE ?;
     """
-    return getprocess(sql, [])
+    return getprocess(sql, [clock.today().isoformat()])
 
 
 def list_appointment_logs(**kwargs):

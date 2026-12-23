@@ -24,6 +24,11 @@ COLUMNS = [
     ("visit_logs", "notified_at", "TEXT"),
     ("visit_logs", "notified_method", "TEXT"),
     ("visit_logs", "notified_by", "TEXT"),
+    # The rest of the vital signs on a school clinic log form. Free text, as written:
+    # "110/70" mmHg, beats and breaths per minute.
+    ("visit_logs", "blood_pressure", "TEXT"),
+    ("visit_logs", "pulse_rate", "TEXT"),
+    ("visit_logs", "respiratory_rate", "TEXT"),
     # Senior High School track/strand (STEM, ABM, ...). See school.py.
     ("patients", "strand", "TEXT"),
     # Why stock moved, who moved it, and when. Rows saved before these have none.
@@ -36,8 +41,29 @@ COLUMNS = [
     # the item needs reordering. See models/inventory_model.py.
     ("supplies", "unit", "TEXT"),
     ("supplies", "reorder_level", "INTEGER"),
+    # What the medicine contains and how long to leave between doses, for the checks in
+    # models/medicine_safety.py.
+    ("supplies", "active_ingredients", "TEXT"),
+    ("supplies", "min_hours", "INTEGER"),
+    # How a medicine was given. Rows saved before these have none; the visit's own time
+    # stands in for given_at. `warning` is what the nurse was told, `override_reason` why
+    # it was given anyway.
+    ("medication_details", "dose", "TEXT"),
+    ("medication_details", "given_at", "TEXT"),
+    ("medication_details", "given_by", "INTEGER"),
+    ("medication_details", "warning", "TEXT"),
+    ("medication_details", "override_reason", "TEXT"),
     # Staff who leave are switched off, not deleted, so their name stays on past records.
     ("staff", "is_active", "INTEGER NOT NULL DEFAULT 1"),
+    # Set when an admin chooses someone's password, or theirs is weaker than the rules
+    # now allow: they pick their own before they can do anything else.
+    ("staff", "must_change_password", "INTEGER NOT NULL DEFAULT 0"),
+    # Two-step sign-in (models/mfa_model.py). The pending secret is one being set up
+    # and not yet confirmed; the last step stops a code being used twice.
+    ("staff", "totp_secret", "TEXT"),
+    ("staff", "totp_pending_secret", "TEXT"),
+    ("staff", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+    ("staff", "totp_last_step", "INTEGER"),
 ]
 
 

@@ -7,7 +7,7 @@ import { apiFetch } from "./api";
 import type { PdfReport } from "./pdf";
 import { REASONS, withUnit } from "./inventory";
 import { describeLevel } from "./school";
-import { DISPOSITIONS, visitDateParts } from "./visitOutcomes";
+import { DISPOSITIONS, localToday, visitDateParts } from "./visitOutcomes";
 
 // Enough for months of visits; past this, a PDF is too long to be read anyway.
 export const PDF_ROW_LIMIT = 2000
@@ -117,9 +117,9 @@ export async function patientsReport(): Promise<PdfReport> {
     }
     return {
         title: "Patient list",
-        subtitle: `As of ${visitDateParts(new Date().toISOString().slice(0, 10)).date}`,
+        subtitle: `As of ${visitDateParts(localToday()).date}`,
         landscape: true,
-        filename: `patients-${new Date().toISOString().slice(0, 10)}.pdf`,
+        filename: `patients-${localToday()}.pdf`,
         summary: [
             ["Patients on record", stats.total ?? rows.length],
             ["Male", stats.male ?? 0],
@@ -224,7 +224,7 @@ export async function stockReport(days = 60): Promise<PdfReport> {
     const expiring: StockBatch[] = alerts?.expiring ?? []
     const toDispose: StockBatch[] = alerts?.to_dispose ?? []
     const low = active.filter((s: { needs_reorder?: boolean }) => s.needs_reorder)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localToday()
     return {
         title: "Medicine and stock",
         subtitle: `As of ${visitDateParts(today).date}`,

@@ -20,6 +20,7 @@ from models.inventory_model import (
     update_batch,
     update_supply,
 )
+from models.medicine_safety import MAX_MIN_HOURS
 from views.api_view import json_data, json_success
 import validation
 from views.report_view import inventory_logs_csv
@@ -29,7 +30,7 @@ inventory_bp = Blueprint("inventory", __name__)
 # What the item forms may set. Stock is never set directly: it only changes through
 # batches and logged movements.
 SUPPLY_FIELDS = ("supply_name", "brand", "category_id", "description", "auto_deduct", "is_active", "unit",
-                 "reorder_level")
+                 "reorder_level", "active_ingredients", "min_hours")
 
 
 def _supply_fields(data):
@@ -39,6 +40,13 @@ def _supply_fields(data):
     if "reorder_level" in fields:
         level = fields["reorder_level"]
         fields["reorder_level"] = None if level in (None, "") else validation.non_negative_int(level, "reorder_level")
+    if "active_ingredients" in fields:
+        fields["active_ingredients"] = (fields["active_ingredients"] or "").strip()[:200] or None
+    if "min_hours" in fields:
+        hours = fields["min_hours"]
+        fields["min_hours"] = None if hours in (None, "") else validation.non_negative_int(hours, "min_hours")
+        if (fields["min_hours"] or 0) > MAX_MIN_HOURS:
+            raise validation.ValidationError(f"Hours between doses can be at most {MAX_MIN_HOURS}")
     return fields
 
 

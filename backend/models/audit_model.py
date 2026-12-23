@@ -3,9 +3,8 @@
 import json
 from datetime import datetime, timezone
 
-from sqlite3 import connect
 
-from db.connection import database, getprocess
+from db.connection import connect, database, getprocess
 
 SENSITIVE_KEYS = {
     "password",
@@ -20,6 +19,11 @@ SKIP_PATHS = set()
 
 ACTION_BY_PATH = {
     "/validateuser": "login",
+    "/verifymfa": "login_code",
+    "/mfa/enable": "mfa_turn_on",
+    "/mfa/disable": "mfa_turn_off",
+    "/mfa/recoverycodes": "mfa_new_recovery_codes",
+    "/adminresetmfa": "mfa_reset_by_admin",
     "/setstaffactive": "staff_active_change",
     "/getclinicreport": "clinic_report_view",
     "/logout": "logout",
@@ -40,6 +44,7 @@ ACTION_BY_PATH = {
     "/updatevisitlog": "visit_update",
     "/addmedicationdetails": "visit_medication_add",
     "/updatemedicationdetails": "visit_medication_update",
+    "/checkmedicines": "medicine_check",
     "/additem": "inventory_create",
     "/updatesupply": "inventory_update",
     "/deleteitem": "inventory_update",
@@ -66,8 +71,14 @@ ACTION_BY_PATH = {
     "/patientsummary": "patient_summary_export",
     "/archivepatient": "patient_archive",
     "/visitoutcome": "visit_outcome",
+    "/addtoqueue": "queue_add",
+    "/addexcuseslip": "excuse_slip_create",
+    "/callpatient": "queue_call",
+    "/leavequeue": "queue_leave",
     "/notifyparent": "parent_notified",
     "/searchvisits": "visit_list_view",
+    "/clinic_visits": "visit_list_view",
+    "/generateclinicreport": "visit_export",
     "/getvisit": "visit_view",
     "/download/visits": "visit_export",
 }
@@ -85,6 +96,7 @@ VIEW_PATHS = {
     "/patienttimeline",
     "/patientsummary",
     "/searchvisits",
+    "/clinic_visits",
     "/getvisit",
 }
 
@@ -151,6 +163,11 @@ def action_for(path, method, status_code):
         return "login_failed"
     if status_code == 429 and path == "/validateuser":
         return "login_throttled"
+    # A wrong code means the password was right: worth knowing about.
+    if status_code == 400 and path == "/verifymfa":
+        return "login_code_failed"
+    if status_code == 429 and path == "/verifymfa":
+        return "login_code_throttled"
     if status_code == 403:
         return "access_denied"
     if status_code == 401:
@@ -302,7 +319,7 @@ def list_audit_logs(from_date=None, to_date=None, staff_id=None, action=None, li
 
 
 # Failed sign-ins have no staff_id yet, so they are matched on the username typed.
-_FAILED_SIGN_IN = ("login_failed", "login_throttled")
+_FAILED_SIGN_IN = ("login_failed", "login_throttled", "login_code_failed", "login_code_throttled")
 
 
 def list_my_activity(staff_id, username, limit=10):
@@ -315,8 +332,8 @@ def list_my_activity(staff_id, username, limit=10):
         """
         SELECT audit_id, created_at, action, resource, success
         FROM audit_logs
-        WHERE (staff_id = ? AND method = 'POST' AND success = 1)
-           OR (username = ? AND action IN (?, ?))
+        WHERE (staff_id = ? AND method = 'POST' AND success = 1 AND action != 'medicine_check')
+           OR (username = ? AND action IN (?, ?, ?, ?))
         ORDER BY audit_id DESC
         LIMIT ?
         """,

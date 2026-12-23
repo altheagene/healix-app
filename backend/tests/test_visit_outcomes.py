@@ -1,10 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+import clock
 
 VISIT = {"patient_id": 1, "service_id": 1, "staff_id": 3, "complaint": "Fever"}
 
 
 def _open_visit(client, h, minutes_ago=0, **extra):
-    when = (datetime.now() - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%d %H:%M:%S")
+    when = (clock.now() - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%d %H:%M:%S")
     response = client.post("/addvisitlog", headers=h, json={**VISIT, "visit_datetime": when, **extra})
     assert response.json["success"], response.json
     return response.json["visit_id"]
@@ -91,7 +93,7 @@ def test_notify_method_must_be_known(client, headers):
 
 def test_a_visit_can_be_closed_when_it_is_saved(client, headers):
     nurse = headers("nurse")
-    when = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    when = clock.now().strftime("%Y-%m-%d %H:%M:%S")
     response = client.post("/addvisitlog", headers=nurse,
                            json={**VISIT, "visit_datetime": when, "disposition": "returned_to_class"})
     assert response.json["success"]

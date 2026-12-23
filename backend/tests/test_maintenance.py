@@ -1,9 +1,11 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+import clock
 
 import maintenance
 
-PAST = (date.today() - timedelta(days=1)).isoformat()
-FUTURE = (date.today() + timedelta(days=30)).isoformat()
+PAST = (clock.today() - timedelta(days=1)).isoformat()
+FUTURE = (clock.today() + timedelta(days=30)).isoformat()
 
 
 def test_refreshbatches_route_is_gone(client, headers):

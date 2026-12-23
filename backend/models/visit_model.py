@@ -1,8 +1,7 @@
 """Visit and medication queries. This file talks to SQLite and does not know about HTTP."""
 
-from sqlite3 import connect
 
-from db.connection import REJECTED_WRITE, database, getprocess
+from db.connection import REJECTED_WRITE, connect, database, getprocess
 from db.dbhelper import checked_columns, deleterecord
 from models.inventory_model import FIRST_TO_EXPIRE, log_movement
 from validation import ValidationError
@@ -57,6 +56,9 @@ def get_patient_clinic_logs(**kwargs):
                 s.service_id,
                 v.Weight,
                 v.Temperature,
+                v.blood_pressure,
+                v.pulse_rate,
+                v.respiratory_rate,
                 s.service_name,
                 p.patient_id,
                 trim(coalesce(p.first_name, '') || ' ' || coalesce(nullif(trim(p.middle_name), '') || ' ', '')
@@ -80,33 +82,27 @@ def get_medication_details(**kwargs):
             s.supply_id,
             s.supply_name,
             s.auto_deduct,
-            m.quantity
+            s.unit,
+            m.quantity,
+            m.dose,
+            m.given_at,
+            m.given_by,
+            m.warning,
+            m.override_reason,
+            nullif(trim(coalesce(st.first_name, '') || ' ' || coalesce(st.last_name, '')), '') AS given_by_name
             FROM medication_details m
             JOIN supplies s on s.supply_id = m.supply_id
+            LEFT JOIN staff st ON st.staff_id = m.given_by
             WHERE visit_id = ?
+            ORDER BY m.medication_detail_id
             """
     return getprocess(sql, values)
 
 
-def get_visit_logs():
-    sql = """
-        SELECT
-            v.visit_id,
-            v.visit_datetime,
-            v.notes,
-            v.Weight,
-            v.Temperature,
-            s.service_name,
-            trim(coalesce(p.first_name, '') || ' ' || coalesce(nullif(trim(p.middle_name), '') || ' ', '')
-                 || coalesce(p.last_name, '')) AS patient_name,
-            st.first_name || ' ' || st.last_name AS staff_name
-        FROM visit_logs v
-        JOIN services s ON v.service_id = s.service_id
-        JOIN patients p ON v.patient_id = p.patient_id
-        JOIN staff st ON v.staff_id = st.staff_id
-        ORDER BY v.visit_datetime DESC
-    """
-    return getprocess(sql, [])
+def visit_basics(visit_id):
+    """Whose visit it is and when, or None if there is no such visit."""
+    rows = getprocess("SELECT visit_id, patient_id, visit_datetime FROM visit_logs WHERE visit_id = ?", [visit_id])
+    return rows[0] if rows else None
 
 
 def add_visit_log(medications=(), moved_by=None, **fields):
@@ -219,10 +215,12 @@ def _insert_medications(cursor, visit_id, medications, staff_id=None):
         quantity = int(med.get("quantity") or 0)
         cursor.execute(
             """
-            INSERT INTO medication_details (visit_id, supply_id, quantity)
-            VALUES (?, ?, ?)
+            INSERT INTO medication_details
+                (visit_id, supply_id, quantity, dose, given_at, given_by, warning, override_reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (visit_id, supply_id, quantity),
+            (visit_id, supply_id, quantity, med.get("dose"), med.get("given_at"),
+             med.get("given_by"), med.get("warning"), med.get("override_reason")),
         )
         if _supply_auto_deducts(cursor, supply_id) and quantity > 0:
             _dispense(cursor, supply_id, quantity, visit_id, staff_id)

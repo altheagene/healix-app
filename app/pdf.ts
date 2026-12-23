@@ -4,6 +4,8 @@
  * jsPDF is loaded only when someone asks for a PDF, so it doesn't slow down page loads.
  */
 
+import type { jsPDF } from "jspdf"
+
 export type PdfCell = string | number | null | undefined
 
 export interface PdfTable {
@@ -32,6 +34,8 @@ export interface PdfReport {
     landscape?: boolean
     /** The confidentiality line at the foot of each page. */
     footer?: string
+    /** Draws a document laid out its own way (a form, say) instead of the report layout. */
+    render?: () => Promise<jsPDF>
 }
 
 // The app's palette (app.css), as RGB for jsPDF.
@@ -48,7 +52,8 @@ export async function downloadPdf(report: PdfReport) {
 }
 
 /** The report as a jsPDF document, not yet saved. */
-export async function buildPdf(report: PdfReport) {
+export async function buildPdf(report: PdfReport): Promise<jsPDF> {
+    if (report.render) return report.render()
     const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")])
     const doc = new jsPDF({ unit: "pt", format: "a4", orientation: report.landscape ? "landscape" : "portrait" })
     const page = { width: doc.internal.pageSize.getWidth(), height: doc.internal.pageSize.getHeight(), margin: 40 }

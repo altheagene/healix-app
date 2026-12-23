@@ -3,8 +3,12 @@ import { useParams } from "react-router"
 import React from "react"
 import { DISPOSITIONS, LEAVES_SCHOOL, localDateTime, visitDateParts } from "../visitOutcomes"
 import 'bootstrap-icons/font/bootstrap-icons.css';
-import { Field, ModalForm, Section, inputClass, selectClass, secondaryButton } from "./form"
-import VisitFields, { type MedicineChoice, type MedicineRow } from "./visitfields"
+import { ModalForm, inputClass, secondaryButton } from "./form"
+import { LogChoices, LogField, LogSection, LogSheet, LogSheetHeader, lineInput } from "./clinicform"
+import { PdfPreview } from "./pdfbutton"
+import { clinicLogReport, type ClinicLog } from "../clinicLogPdf"
+import VisitFields, { type MedicineChoice } from "./visitfields"
+import { medicineProblem, useMedicineCheck, type MedicineRow } from "../medicineCheck"
 import { notify } from "../notify"
 
 export default function AddRecord(props: any) {
@@ -17,11 +21,15 @@ export default function AddRecord(props: any) {
     const [addingService, setAddingService] = React.useState(false)
     const [saving, setSaving] = React.useState(false)
     const [error, setError] = React.useState("")
+    const [printing, setPrinting] = React.useState(false)
     const [details, setDetails] = React.useState<Record<string, any>>({
         patient_id: id,
         appointment_id: null,
         weight: '',
         temperature: '',
+        blood_pressure: '',
+        pulse_rate: '',
+        respiratory_rate: '',
         // Local clinic time; toISOString() gave UTC, hours off from the wall clock.
         visit_datetime: localDateTime(new Date()),
         service_id: 1,
@@ -36,6 +44,7 @@ export default function AddRecord(props: any) {
         picked_up_by: '',
     })
     const set = (patch: Record<string, any>) => setDetails(current => ({ ...current, ...patch }))
+    const check = useMedicineCheck(details.patient_id, details.visit_datetime, medications)
 
     React.useEffect(() => {
         apiFetch(`/getallservices`).then(res => res.json()).then(data => {
@@ -78,6 +87,8 @@ export default function AddRecord(props: any) {
             return setError(details.disposition === "emergency" ? "Say where the student was taken." : "Say where the student was referred.")
         }
         if (details.disposition === "sent_home" && !details.picked_up_by?.trim()) return setError("Say who picked the student up.")
+        const problem = medicineProblem(medications, check)
+        if (problem) return setError(problem)
 
         setSaving(true)
         setError("")
@@ -90,6 +101,7 @@ export default function AddRecord(props: any) {
         const result = await response?.json().catch(() => ({}))
         setSaving(false)
         if (!response?.ok || !result?.visit_id) {
+            if (result?.warnings) check.show(result.warnings)
             setError(result?.error || "Could not save the visit.")
             return
         }
@@ -98,17 +110,38 @@ export default function AddRecord(props: any) {
         props.refetch()
     }
 
+    // The form as filled in so far, for printing; blanks print as lines to write on.
+    function asLog(): ClinicLog {
+        const staffMember = staff.find((p: any) => p.staff_id === details.staff_id)
+        return {
+            ...details,
+            service_name: services.find((s: any) => s.service_id === details.service_id)?.service_name,
+            staff_name: staffMember ? `${staffMember.first_name} ${staffMember.last_name}` : "",
+            patient: props.patient,
+            allergies: (props.allergies || []).map((a: any) => a.allergy_name),
+            medicines: medications.map(row => {
+                const medicine = medicines.find(m => m.supply_id === Number(row.supply_id))
+                return { name: medicine?.supply_name || "", quantity: row.quantity || null, dose: row.dose, given_at: row.given_at }
+            }),
+        }
+    }
+
     const when = visitDateParts(details.visit_datetime)
     const leavesWith = details.disposition === "emergency" ? "Taken to" : "Referred to"
     return (
+        <>
+        {printing && <PdfPreview report={clinicLogReport(asLog())} onClose={() => setPrinting(false)} />}
         <ModalForm title="Record a visit" onClose={props.hideForm} onSubmit={save} submitLabel="Save visit" saving={saving}
-            error={error} width={680}>
-            <p className="m-0 text-sm text-sage-500">
-                <i className="bi bi-clock mr-1.5" aria-hidden="true" />{when.date} at {when.time}
-            </p>
+            error={error} width={680} square
+            footerStart={<button type="button" onClick={() => setPrinting(true)}
+                className="inline-flex items-center gap-1.5 rounded-sm px-3 py-2 text-sm font-semibold text-brand-800 hover:bg-brand-50">
+                <i className="bi bi-printer" aria-hidden="true" /> Print form
+            </button>}>
+            <LogSheet>
+            <LogSheetHeader date={when.date} time={when.time} patient={props.patient} />
 
             <VisitFields details={details} onChange={set} services={services} staff={staff} medicines={medicines}
-                rows={medications} onRowsChange={setMedications} allergies={props.allergies || []}
+                rows={medications} onRowsChange={setMedications} check={check} allergies={props.allergies || []}
                 extraService={addingService ? (
                     <div className="mt-2 flex gap-2">
                         <label htmlFor="new-service" className="sr-only">New service name</label>
@@ -122,27 +155,29 @@ export default function AddRecord(props: any) {
                         className="mt-1.5 text-xs font-semibold text-brand-800 hover:underline">+ Add a service that isn't listed</button>
                 )} />
 
-            <Section title="How did it end?" description="Leave as 'still in the clinic' to close the visit later from the clinic board.">
-                <Field label="Outcome" htmlFor="visit-outcome" className="sm:col-span-2">
-                    <select id="visit-outcome" className={selectClass} value={details.disposition} onChange={(e) => set({ disposition: e.target.value })}>
-                        <option value="">Still in the clinic</option>
-                        {Object.entries(DISPOSITIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
-                </Field>
-                {(details.disposition === "referred" || details.disposition === "emergency") && (
-                    <Field label={leavesWith} htmlFor="visit-referred" required>
-                        <input id="visit-referred" className={inputClass} value={details.referred_to}
-                            placeholder={details.disposition === "emergency" ? "e.g. City General Hospital" : "e.g. Dentist, guidance office"}
-                            onChange={(e) => set({ referred_to: e.target.value })} />
-                    </Field>
+            <LogSection number={7} title="Disposition" note="Leave as still in the clinic to close it later from the board">
+                <LogChoices name="visit-outcome" value={details.disposition} onChange={(disposition) => set({ disposition })}
+                    options={[["", "Still in the clinic"], ...Object.entries(DISPOSITIONS)]} />
+                {(details.disposition === "referred" || details.disposition === "emergency" || LEAVES_SCHOOL.has(details.disposition)) && (
+                    <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {(details.disposition === "referred" || details.disposition === "emergency") && (
+                            <LogField label={leavesWith} htmlFor="visit-referred" required>
+                                <input id="visit-referred" className={lineInput} value={details.referred_to}
+                                    placeholder={details.disposition === "emergency" ? "e.g. City General Hospital" : "e.g. Dentist, guidance office"}
+                                    onChange={(e) => set({ referred_to: e.target.value })} />
+                            </LogField>
+                        )}
+                        {LEAVES_SCHOOL.has(details.disposition) && (
+                            <LogField label="Picked up by" htmlFor="visit-picked-up" required={details.disposition === "sent_home"}>
+                                <input id="visit-picked-up" className={lineInput} value={details.picked_up_by} placeholder="e.g. Maria Cruz (mother)"
+                                    onChange={(e) => set({ picked_up_by: e.target.value })} />
+                            </LogField>
+                        )}
+                    </div>
                 )}
-                {LEAVES_SCHOOL.has(details.disposition) && (
-                    <Field label="Picked up by" htmlFor="visit-picked-up" required={details.disposition === "sent_home"}>
-                        <input id="visit-picked-up" className={inputClass} value={details.picked_up_by} placeholder="e.g. Maria Cruz (mother)"
-                            onChange={(e) => set({ picked_up_by: e.target.value })} />
-                    </Field>
-                )}
-            </Section>
+            </LogSection>
+            </LogSheet>
         </ModalForm>
+        </>
     )
 }

@@ -9,12 +9,21 @@ import { inlineActionClass } from "./rowactions";
 
 type Activity = { audit_id: number; created_at: string; action: string; resource: string | null; success: number };
 
+const WARNINGS = new Set(["login_failed", "login_throttled", "login_code_failed", "login_code_throttled"]);
+
 const LABELS: Record<string, [string, string]> = {
     login: ["Signed in", "bi-box-arrow-in-right"],
     logout: ["Signed out", "bi-box-arrow-right"],
     login_failed: ["Failed sign-in attempt", "bi-shield-exclamation"],
     login_throttled: ["Sign-in blocked after too many tries", "bi-shield-exclamation"],
     password_reset: ["Changed your password", "bi-key"],
+    login_code: ["Entered a two-step sign-in code", "bi-phone"],
+    login_code_failed: ["Wrong two-step code after your correct password", "bi-shield-exclamation"],
+    login_code_throttled: ["Two-step sign-in blocked after too many wrong codes", "bi-shield-exclamation"],
+    mfa_turn_on: ["Turned on two-step sign-in", "bi-shield-check"],
+    mfa_turn_off: ["Turned off two-step sign-in", "bi-shield-x"],
+    mfa_new_recovery_codes: ["Made new recovery codes", "bi-key"],
+    mfa_reset_by_admin: ["Reset a staff member's two-step sign-in", "bi-phone"],
     staff_update: ["Updated a staff profile", "bi-person-gear"],
     staff_create: ["Added a staff member", "bi-person-plus"],
     staff_active_change: ["Switched a staff account on or off", "bi-person-slash"],
@@ -29,6 +38,10 @@ const LABELS: Record<string, [string, string]> = {
     allergy_create: ["Added an allergy to the list", "bi-plus-circle"],
     condition_create: ["Added a condition to the list", "bi-plus-circle"],
     visit_create: ["Logged a visit", "bi-clipboard2-pulse"],
+    queue_add: ["Added a student to the queue", "bi-people"],
+    queue_call: ["Called a student in from the queue", "bi-person-check"],
+    queue_leave: ["Took a student off the queue", "bi-person-dash"],
+    excuse_slip_create: ["Issued an excuse slip", "bi-file-earmark-text"],
     visit_update: ["Edited a visit", "bi-clipboard2-pulse"],
     visit_outcome: ["Recorded a visit outcome", "bi-clipboard2-check"],
     visit_medication_add: ["Gave medicine during a visit", "bi-capsule"],
@@ -105,7 +118,7 @@ export default function MyActivity() {
                 <ol className="m-0 list-none divide-y divide-sage-100 p-0">
                     {items.map(item => {
                         const [label, icon] = describe(item);
-                        const warn = item.action === "login_failed" || item.action === "login_throttled";
+                        const warn = WARNINGS.has(item.action);
                         const time = when(item.created_at);
                         return (
                             <li key={item.audit_id} className="flex items-center gap-3 py-3 text-sm">
@@ -129,7 +142,7 @@ export default function MyActivity() {
                     Show more
                 </button>
             )}
-            {items?.some(item => item.action === "login_failed") && (
+            {items?.some(item => WARNINGS.has(item.action)) && (
                 <p className="m-0 mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
                     Failed sign-ins you don't recognise? Change your password, which also signs out other devices.
                 </p>

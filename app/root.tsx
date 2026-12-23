@@ -1,5 +1,4 @@
-import { API_ERROR_EVENT, apiFetch } from "./api";
-import { API_BASE_URL } from "./config";
+import { API_ERROR_EVENT, MFA_SETUP_EVENT, PASSWORD_CHANGE_EVENT, apiFetch } from "./api";
 import { ADMIN_ROLE_ID } from "./roles";
 import {
   isRouteErrorResponse,
@@ -19,34 +18,12 @@ import { primaryButton, secondaryButton } from "./components/form";
 import React from "react";
 import LoginPage from "./routes/login";
 import Landing from "./components/landing";
+import ChangePasswordScreen from "./components/changepassword";
+import { MfaSetupScreen } from "./components/mfa";
+import IdleSignOut, { IDLE_MINUTES } from "./components/idlesignout";
 
 
-// Limits where the page may load from and send data to, so injected script cannot
-// ship patient data or the login token to another site. Inline scripts stay allowed
-// because React Router's server rendering needs them. Skipped in dev for hot reload.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data:",
-  `connect-src 'self' ${new URL(API_BASE_URL).origin}`,
-  "object-src 'none'",
-  // The PDF preview shows the file, built in the browser, from a blob: URL.
-  "frame-src blob:",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-const SECURITY_HEADERS: Record<string, string> = import.meta.env.DEV ? {} : {
-  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-};
-
-export const headers: Route.HeadersFunction = () => SECURITY_HEADERS;
+// The Content Security Policy and other security headers are set in entry.server.tsx.
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -95,6 +72,10 @@ export default function App() {
   const [apiError, setApiError] = React.useState("");
 
   const [validUser, setValidUser] = React.useState(false);
+  // Until they choose their own password, the server refuses everything else.
+  const [mustChangePassword, setMustChangePassword] = React.useState(false);
+  // Their role needs two-step sign-in and it isn't set up yet; the server holds them here too.
+  const [mfaSetupRequired, setMfaSetupRequired] = React.useState(false);
   // Signed-out visitors see the landing page first; Sign in shows the form.
   const [showSignIn, setShowSignIn] = React.useState(false);
   // Whether the stored session has been read yet, so signed-in users never see the landing page flash.
@@ -111,6 +92,8 @@ export default function App() {
         localStorage.setItem("userid", String(me.staff_id));
         localStorage.setItem("admin", String(me.staff_category_id === ADMIN_ROLE_ID));
         localStorage.setItem("role", me.category_name || "");
+        setMustChangePassword(!!me.must_change_password);
+        setMfaSetupRequired(!!me.mfa_setup_required);
         setRoleChecked(n => n + 1);
       });
   }
@@ -127,25 +110,39 @@ export default function App() {
 
 // Only access localStorage after component mounts
 React.useEffect(() => {
-  const loggedIn = localStorage.getItem("loggedIn") === "true" && !!localStorage.getItem("token");
+  // Sessions now live in an HttpOnly cookie; drop the token older versions kept here.
+  localStorage.removeItem("token");
+  // Only a hint: the cookie can't be read from here, so /me (refreshRole) confirms it.
+  const loggedIn = localStorage.getItem("loggedIn") === "true";
   setValidUser(loggedIn);
+  setMustChangePassword(loggedIn && localStorage.getItem("mustChangePassword") === "true");
   setSessionChecked(true);
   if (loggedIn) refreshRole();
 
   const onExpired = () => {
-    localStorage.removeItem("token");
     localStorage.setItem("loggedIn", "false");
     setValidUser(false);
     // They were working a moment ago: take them straight back to the form.
     setShowSignIn(true);
   };
+  const onMustChange = () => setMustChangePassword(true);
+  const onMfaSetup = () => setMfaSetupRequired(true);
   window.addEventListener("auth-expired", onExpired);
-  return () => window.removeEventListener("auth-expired", onExpired);
+  window.addEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+  window.addEventListener(MFA_SETUP_EVENT, onMfaSetup);
+  return () => {
+    window.removeEventListener("auth-expired", onExpired);
+    window.removeEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
+    window.removeEventListener(MFA_SETUP_EVENT, onMfaSetup);
+  };
 }, []);
 
 function validate() {
   localStorage.setItem("loggedIn", "true");
   setValidUser(true);
+  setMustChangePassword(localStorage.getItem("mustChangePassword") === "true");
+  // Picks up whether two-step sign-in still needs setting up.
+  refreshRole();
 
   setFlashMessage("Logged in successfully!");
   setTimeout(() => setFlashMessage(""), 3000);
@@ -159,8 +156,26 @@ function logout() {
   setValidUser(false);
   setFlashMessage("Logged out!");
   setTimeout(() => setFlashMessage(""), 3000);
-  localStorage.removeItem("token");
+  localStorage.removeItem("mustChangePassword");
   localStorage.setItem("loggedIn", "false");
+  setMustChangePassword(false);
+  setMfaSetupRequired(false);
+}
+
+// Signs out this browser only. Unlike Log out, sessions on other devices carry on.
+const idleSignOut = React.useCallback(() => {
+  // Page scripts can't clear the HttpOnly cookie, so the server does.
+  apiFetch("/signout", { method: "POST" }).catch(() => {});
+  localStorage.setItem("loggedIn", "false");
+  setValidUser(false);
+  setShowSignIn(true);
+  setFlashMessage(`Signed out after ${IDLE_MINUTES} minutes without activity.`);
+  setTimeout(() => setFlashMessage(""), 5000);
+}, []);
+
+function passwordChosen() {
+  localStorage.removeItem("mustChangePassword");
+  setMustChangePassword(false);
 }
 
   return (
@@ -179,7 +194,12 @@ function logout() {
         <div className="flash-message" role="status" aria-live="polite" style={{backgroundColor: validUser ? 'var(--color-leaf-600)' : 'var(--color-red-600)'}}>{flashMessage}</div>
       )}
 
-      {validUser ? 
+      {validUser && <IdleSignOut onSignOut={idleSignOut} />}
+      {validUser && mustChangePassword ? (
+        <ChangePasswordScreen onDone={passwordChosen} onSignOut={logout} />
+      ) : validUser && mfaSetupRequired ? (
+        <MfaSetupScreen onDone={() => setMfaSetupRequired(false)} onSignOut={logout} />
+      ) : validUser ?
         <>
           <div id="main-content">
             <Navbar

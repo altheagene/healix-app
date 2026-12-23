@@ -1,12 +1,14 @@
 import csv
 import io
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
-TODAY = date.today()
+import clock
+
+TODAY = clock.today()
 
 
 def _visit(client, h, patient_id=1, days_ago=0, **extra):
-    when = (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+    when = (clock.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
     body = {"patient_id": patient_id, "service_id": 1, "staff_id": 3, "visit_datetime": when, **extra}
     response = client.post("/addvisitlog", headers=h, json=body)
     assert response.json["success"], response.json
@@ -32,7 +34,7 @@ def test_empty_middle_name_gives_no_double_space(client, headers, db):
     nurse = headers("nurse")
     _visit(client, nurse)
     assert _search(client, nurse)["visits"][0]["patient_name"] == "Ana Cruz"
-    assert client.get("/getvisitlogs", headers=nurse).json[0]["patient_name"] == "Ana Cruz"
+    assert client.get("/getpatientcliniclogs?idnum=1", headers=nurse).json[0]["patient_name"] == "Ana Cruz"
 
 
 def test_filters_by_date_outcome_and_search(client, headers):
@@ -102,3 +104,28 @@ def test_export_is_clinicians_only_filtered_and_safe(client, headers):
     assert len(rows) == 2  # header + today's visit only
     assert rows[1][8].startswith("'=")  # spreadsheet would otherwise run it as a formula
     assert rows[1][9] == "Returned to class"
+
+
+def test_older_report_keeps_notes_to_clinicians(client, headers):
+    nurse, staff = headers("nurse"), headers("staff")
+    _visit(client, nurse, complaint="Fever", notes="private note")
+    period = f"fromdate={TODAY.isoformat()}&todate={TODAY.isoformat()}"
+
+    for h, sees_notes in ((nurse, True), (headers("doctor"), True), (headers("admin"), True), (staff, False)):
+        row = client.get(f"/clinic_visits?{period}", headers=h).json[0]
+        assert row["complaint"] == "Fever" and ("notes" in row) is sees_notes
+        text = client.get(f"/generateclinicreport?{period}", headers=h).get_data(as_text=True)
+        rows = list(csv.reader(io.StringIO(text)))
+        assert ("private note" in text) is sees_notes and ("Notes" in rows[0]) is sees_notes
+        assert len(rows) == 2 and len(rows[0]) == len(rows[1])
+
+
+def test_older_report_views_are_audited(client, headers, db):
+    staff = headers("staff")
+    period = f"fromdate={TODAY.isoformat()}&todate={TODAY.isoformat()}"
+    client.get(f"/clinic_visits?{period}", headers=staff)
+    client.get(f"/generateclinicreport?{period}", headers=staff)
+    logged = db.execute(
+        "SELECT action, details FROM audit_logs WHERE username = 'staff' AND method = 'GET' ORDER BY audit_id").fetchall()
+    assert [row["action"] for row in logged] == ["visit_list_view", "visit_export"]
+    assert TODAY.isoformat() in logged[0]["details"]

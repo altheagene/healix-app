@@ -2,10 +2,11 @@
 
 from flask import Blueprint, g, jsonify, request
 
-from auth import create_token
+from auth import clear_session_cookie, create_token, set_session_cookie
+from controllers.mfa_controller import create_mfa_token
 from login_throttle import clear_account, record_failure, retry_after
 from passwords import password_matches, password_problem
-from roles import ADMIN, is_known_role
+from roles import ADMIN, is_known_role, mfa_required_for
 from models.staff_model import (
     add_staff,
     find_staff,
@@ -18,6 +19,8 @@ from models.staff_model import (
     end_sessions,
     get_session_staff,
     other_active_admins,
+    public_staff,
+    require_password_change,
     set_staff_active,
     username_taken,
 )
@@ -85,27 +88,46 @@ def validate_user_route():
     clear_account(username, request.remote_addr)
 
     user = dict(rows[0])
-    user.pop("password", None)
-    token_version = user.pop("token_version", 0)
+    # Passwords set before today's rules still work, once: the person then picks a stronger one.
+    if not user.get("must_change_password") and password_problem(data.get("password"), username):
+        require_password_change(user["staff_id"])
+        user["must_change_password"] = 1
+    user["must_change_password"] = bool(user.get("must_change_password"))
+    token_version = user.get("token_version", 0)
+    if user.get("totp_enabled"):
+        # The password was right; the 6-digit code comes next (controllers/mfa_controller.py).
+        return jsonify({"mfa_required": True, "mfa_token": create_mfa_token(user["staff_id"], token_version)})
+    user = public_staff(user)
     g.audit_actor = {
         "staff_id": user["staff_id"],
         "username": user.get("username"),
         "category_name": user.get("category_name"),
     }
-    token = create_token(user["staff_id"], token_version)
-    return jsonify({"token": token, "user": user})
+    return set_session_cookie(jsonify({"user": user}), create_token(user["staff_id"], token_version))
 
 
 @staff_bp.route("/me", methods=["GET"])
 def me_route():
     """Who the token belongs to and their role right now, so the UI never shows a stale role."""
-    return jsonify({key: request.staff[key] for key in ("staff_id", "username", "staff_category_id", "category_name")})
+    me = {key: request.staff[key] for key in ("staff_id", "username", "staff_category_id", "category_name")}
+    session = get_session_staff(request.staff["staff_id"])
+    me["must_change_password"] = bool(session["must_change_password"])
+    # Their role needs two-step sign-in and they haven't set it up: the app shows the setup first.
+    me["mfa_setup_required"] = mfa_required_for(session["staff_category_id"]) and not session["totp_enabled"]
+    return jsonify(me)
 
 
 @staff_bp.route("/logout", methods=["POST"])
 def logout_route():
     # Ends every session this staff member has open, on all devices.
-    return json_success(end_sessions(request.staff["staff_id"]))
+    return clear_session_cookie(json_success(end_sessions(request.staff["staff_id"])))
+
+
+@staff_bp.route("/signout", methods=["POST"])
+def signout_route():
+    """Signs out this browser only (after being idle); other devices carry on.
+    Page scripts cannot clear an HttpOnly cookie themselves, so the server does it."""
+    return clear_session_cookie(json_success(True))
 
 
 @staff_bp.route("/addstaff", methods=["POST"])
@@ -117,7 +139,10 @@ def add_staff_route():
     problem = password_problem(data.get("password"), data.get("username"))
     if problem:
         return json_error(problem)
-    data = {key: value for key, value in data.items() if key not in ("staff_id", "is_active", "token_version")}
+    data = {key: value for key, value in data.items()
+            if key not in ("staff_id", "is_active", "token_version", "must_change_password")}
+    # The admin chose this password, so the new staff member replaces it at first sign-in.
+    data["must_change_password"] = 1
     data["username"] = data["username"].strip()
     if username_taken(data["username"]):
         return json_error("That username is already taken")
@@ -200,6 +225,8 @@ def reset_password_route():
     stored = get_staff_password(staff_id)
     if not password_matches(stored, current_password):
         return json_error("Current password is incorrect", 400)
+    if password_matches(stored, new_password):
+        return json_error("Choose a password different from your current one.")
 
     if not update_staff_password(staff_id, new_password):
         return json_success(False)
@@ -207,7 +234,7 @@ def reset_password_route():
     # Sign out other devices that may know the old password, and keep this one signed in.
     end_sessions(staff_id)
     token = create_token(staff_id, get_session_staff(staff_id)["token_version"])
-    return jsonify({"success": True, "token": token})
+    return set_session_cookie(jsonify({"success": True}), token)
 
 
 @staff_bp.route("/adminresetpassword", methods=["POST"])
@@ -223,7 +250,7 @@ def admin_reset_password_route():
     if problem:
         return json_error(problem)
 
-    if not update_staff_password(target["staff_id"], new_password):
+    if not update_staff_password(target["staff_id"], new_password, must_change=True):
         return json_success(False)
     end_sessions(target["staff_id"])
     return json_success(True)

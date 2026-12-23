@@ -57,6 +57,7 @@ Open http://localhost:5173 and log in with the admin account from `setup_db.py`.
 | `HEALIX_SECRET` | backend, **required** | Signs login tokens. The server will not start without it. Keep it secret and keep it the same across restarts, or everyone is logged out. |
 | `HEALIX_ALLOWED_ORIGINS` | backend | Comma-separated frontend URLs allowed to call the API. Defaults to the local dev servers. Set it to your real frontend URL in production. |
 | `HEALIX_TRUST_PROXY` | backend | Set to `1` only behind a reverse proxy (Railway, nginx), so the real client IP is used for login throttling and the audit log. |
+| `HEALIX_UTC_OFFSET` | backend | The clinic's time zone, as an offset. Defaults to `+08:00` (Philippines). "Today" and every saved time follow it, whatever zone the server runs in. |
 | `HEALIX_DB` | backend | Path to the clinic database. Defaults to `backend/db/clinic.db`. |
 | `HEALIX_STUDENT_DB` | backend | Path to the student registry database. Defaults to `backend/db/students.db`. |
 | `VITE_API_URL` | frontend, at build time | The API's address. Defaults to `http://127.0.0.1:5000`. |

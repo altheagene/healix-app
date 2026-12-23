@@ -4,9 +4,9 @@ data, so no test ever reads or writes the real clinic database."""
 import atexit
 import os
 import shutil
-import sqlite3
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -23,17 +23,26 @@ os.environ.update(
     HEALIX_SECRET="test-only-secret",
     HEALIX_DB=str(DB),
     HEALIX_STUDENT_DB=str(STUDENTS),
+    # No calls to the breach service from tests; test_security.py fakes its answers.
+    HEALIX_BREACH_CHECK="0",
 )
 sys.path.insert(0, str(BACKEND))
 
+# Opens files the way the app does, so the suite also runs against encrypted databases:
+#   HEALIX_DB_KEY=<64 hex characters> python -m pytest
+from db.connection import Row, connect  # noqa: E402
+
 PASSWORD = "correct-horse-1"
+# Admins and doctors must use two-step sign-in (roles.MFA_REQUIRED_ROLES); in the test
+# database theirs is already set up with this secret, and the login fixture types the code.
+MFA_SECRET = "JBSWY3DPEHPK3PXP"
 ROLE_USERS = {1: "staff", 2: "nurse", 3: "doctor", 4: "admin"}
 
 
 def _build_database(path):
     from werkzeug.security import generate_password_hash
 
-    conn = sqlite3.connect(path)
+    conn = connect(path)
     conn.executescript((BACKEND / "db" / "schema.sql").read_text(encoding="utf-8"))
     conn.executemany(
         "INSERT INTO staff_categories (staff_category_id, category_name) VALUES (?, ?)",
@@ -71,7 +80,7 @@ def _build_database(path):
     conn.commit()
     conn.close()
 
-    students = sqlite3.connect(STUDENTS)
+    students = connect(STUDENTS)
     students.execute("CREATE TABLE students (student_id TEXT PRIMARY KEY, first_name TEXT)")
     students.execute("INSERT INTO students VALUES ('S-0001', 'Ana')")
     students.commit()
@@ -82,7 +91,9 @@ _build_database(DB)
 import app as app_module  # noqa: E402  runs the startup migrations against DB
 
 # The app switches the database to WAL mode; fold the log back in before copying.
-_conn = sqlite3.connect(DB)
+_conn = connect(DB)
+_conn.execute("UPDATE staff SET totp_enabled = 1, totp_secret = ? WHERE staff_category_id IN (2, 3, 4)", [MFA_SECRET])
+_conn.commit()
 _conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 _conn.close()
 shutil.copyfile(DB, TEMPLATE)
@@ -96,9 +107,6 @@ def fresh_database():
     import maintenance
 
     maintenance._last_run = None
-    import login_throttle
-
-    login_throttle._failures.clear()
     yield
 
 
@@ -114,10 +122,24 @@ def client(app):
 
 @pytest.fixture
 def db():
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
+    conn = connect(DB)
+    conn.row_factory = Row
     yield conn
     conn.close()
+
+
+def take_session(client):
+    """The session token the last response set as a cookie, removed from the test client's
+    cookie jar, so each test chooses which session a request uses (see the headers fixture)."""
+    cookie = client.get_cookie("healix_session")
+    assert cookie is not None and cookie.value, "no session cookie was set"
+    client.delete_cookie("healix_session")
+    return cookie.value
+
+
+def current_code():
+    import totp
+    return totp.code_at(MFA_SECRET, int(time.time() // totp.STEP_SECONDS))
 
 
 @pytest.fixture
@@ -125,7 +147,15 @@ def login(client):
     def _login(username, password=PASSWORD):
         response = client.post("/validateuser", json={"username": username, "password": password})
         assert response.status_code == 200, response.json
-        return response.json["token"]
+        if response.json.get("mfa_required"):
+            response = client.post("/verifymfa", json={"mfa_token": response.json["mfa_token"], "code": current_code()})
+            assert response.status_code == 200, response.json
+            # Each code works once; forget it so a test can sign in again in the same 30 seconds.
+            conn = connect(DB)
+            conn.execute("UPDATE staff SET totp_last_step = NULL")
+            conn.commit()
+            conn.close()
+        return take_session(client)
     return _login
 
 

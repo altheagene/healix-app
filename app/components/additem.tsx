@@ -8,6 +8,7 @@ export default function AddItem(props: any) {
   const [categories, setCategories] = React.useState<{ category_id: number; category_name: string }[]>([])
   const [item, setItem] = React.useState<ItemForm>({
     supply_name: '', brand: '', description: '', category_id: 1, unit: '', reorder_level: '', auto_deduct: false,
+    active_ingredients: '', min_hours: '',
   })
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState("")

@@ -1,5 +1,7 @@
 """Staff roles. These ids match the staff_category_id values already stored on staff rows."""
 
+import os
+
 STAFF = 1
 NURSE = 2
 DOCTOR = 3
@@ -16,6 +18,17 @@ EVERYONE = frozenset({STAFF, NURSE, DOCTOR, ADMIN})
 CLINICIANS = frozenset({NURSE, DOCTOR, ADMIN})
 ADMINS = frozenset({ADMIN})
 
+# Roles that must use two-step sign-in (NIST SP 800-63B AAL2): admins can change anyone's
+# access, and doctors and nurses open health records. Staff may turn it on in their profile.
+MFA_REQUIRED_ROLES = frozenset({ADMIN, DOCTOR, NURSE})
+# For local testing only: HEALIX_MFA_REQUIRED=0 stops forcing it on anyone. People who
+# turned it on themselves are still asked for a code. Never set this on Railway.
+if os.environ.get("HEALIX_MFA_REQUIRED", "1") == "0":
+    if os.environ.get("HEALIX_REQUIRE_ENCRYPTION") == "1":
+        raise RuntimeError("HEALIX_MFA_REQUIRED=0 is for local testing and cannot be used in production.")
+    print("WARNING: two-step sign-in is not required (HEALIX_MFA_REQUIRED=0). Testing only.", flush=True)
+    MFA_REQUIRED_ROLES = frozenset()
+
 _EVERYONE_GET = (
     "/clinic_visits", "/download/appointmentlogs", "/download/appointments",
     "/download/inventorylogs", "/findstaff", "/findstudent", "/finduser",
@@ -25,14 +38,15 @@ _EVERYONE_GET = (
     "/getmedicationdetails", "/getpatient", "/getpatientallergies",
     "/getpatientcliniclogs", "/getpatientconditions",
     "/getstaffandcateg", "/getstaffcategories", "/getstudent", "/getsupplydetails",
-    "/getvisitlogs", "/me", "/myactivity", "/searchpatients", "/checkin", "/patienttimeline", "/clinicnow",
-    "/searchvisits", "/getvisit", "/getinventoryalerts",
+    "/dashboard", "/me", "/myactivity", "/searchpatients", "/checkin", "/patienttimeline", "/clinicnow",
+    "/searchvisits", "/getvisit", "/getinventoryalerts", "/mfa/status",
 )
 _EVERYONE_POST = (
     "/addallergies", "/addappointment", "/addconditions",
     "/addnewallergy", "/addnewcondition", "/addpatient", "/addpatientallergies",
     "/addpatientconditions", "/addservice", "/deletepatientallergies",
-    "/deletepatientconditions", "/logout", "/resetpassword",
+    "/deletepatientconditions", "/logout", "/signout", "/resetpassword",
+    "/mfa/setup", "/mfa/enable", "/mfa/disable", "/mfa/recoverycodes",
     "/updateappointment", "/updateappointmentdetails",
     "/updatepatient", "/updatestaff",
 )
@@ -51,9 +65,19 @@ ROUTE_ROLES = {
     # Clinical writes. The Staff role can read visits, but not save them.
     ("POST", "/addvisitlog"): CLINICIANS,
     ("POST", "/addmedicationdetails"): CLINICIANS,
+    ("POST", "/checkmedicines"): CLINICIANS,
     ("POST", "/updatevisitlog"): CLINICIANS,
     ("POST", "/updatemedicationdetails"): CLINICIANS,
     ("POST", "/visitoutcome"): CLINICIANS,
+    # The waiting line: the front desk adds students and takes them off;
+    # only a nurse or doctor calls one in.
+    ("GET", "/clinicqueue"): EVERYONE,
+    ("POST", "/addtoqueue"): EVERYONE,
+    ("POST", "/leavequeue"): EVERYONE,
+    ("POST", "/callpatient"): CLINICIANS,
+    # Excuse slips: the nurse, doctor or front desk may issue one and signs the paper.
+    ("GET", "/excuseslips"): EVERYONE,
+    ("POST", "/addexcuseslip"): EVERYONE,
     # Anyone at the front desk may log that a parent was called.
     ("POST", "/notifyparent"): EVERYONE,
     # Printable summaries leave the system, and archiving hides a record: clinicians only.
@@ -64,8 +88,10 @@ ROUTE_ROLES = {
     ("POST", "/archivepatient"): CLINICIANS,
     ("POST", "/addstaff"): ADMINS,
     ("POST", "/adminresetpassword"): ADMINS,
+    ("POST", "/adminresetmfa"): ADMINS,
     ("POST", "/setstaffactive"): ADMINS,
     ("GET", "/getauditlogs"): ADMINS,
+    ("GET", "/securityalerts"): ADMINS,
 }
 
 
@@ -78,6 +104,13 @@ def role_name(role_id):
         if role["staff_category_id"] == role_id:
             return role["category_name"]
     return None
+
+
+def mfa_required_for(role_id):
+    try:
+        return int(role_id) in MFA_REQUIRED_ROLES
+    except (TypeError, ValueError):
+        return False
 
 
 def is_known_role(role_id):

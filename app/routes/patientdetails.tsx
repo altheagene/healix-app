@@ -115,8 +115,8 @@ export default function PatientDetails(){
 
     return(
         <div className="-mx-8 -my-7 min-h-full bg-sage-50 px-8 py-7 font-sans text-brand-800">
-            {showEditRecord && <EditRecord record={recordToEdit} hideForm={() => setShowEditRecord(false)} refetch={refetch}/>}
-            {showVisit && visitChosen? <ViewVisit visit={visitChosen} hideForm={() => setShowVisit(false)}/> : null}
+            {showEditRecord && <EditRecord record={recordToEdit} patient={studentData} hideForm={() => setShowEditRecord(false)} refetch={refetch}/>}
+            {showVisit && visitChosen? <ViewVisit visit={visitChosen} patient={studentData} hideForm={() => setShowVisit(false)}/> : null}
             {showEdit ? <EditPatient studentData={studentData} allergies={allergies} conditions={conditions} refetch={refetch} hideForm={() => setShowEdit(false)}/> : null}
             {closingVisit && (
                 <VisitOutcomeDialog
@@ -127,7 +127,7 @@ export default function PatientDetails(){
                     onDone={() => { setClosingVisit(null); refetch() }}
                 />
             )}
-            {showAddRecord ? <AddRecord hideForm={closeAddRecord} refetch={refetch} allergies={allergies} /> : null}
+            {showAddRecord ? <AddRecord hideForm={closeAddRecord} refetch={refetch} allergies={allergies} patient={studentData} /> : null}
 
             <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
                 <div>
