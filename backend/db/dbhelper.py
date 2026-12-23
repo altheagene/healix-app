@@ -14,7 +14,7 @@ WRITABLE_COLUMNS = {
     "patient_allergies": {"patient_id", "allergy_id"},
     "patient_conditions": {"patient_id", "condition_id"},
     "supplies": {"supply_id", "supply_name", "brand", "category_id", "description",
-                 "auto_deduct", "is_active", "unit", "reorder_level"},
+                 "auto_deduct", "is_active", "unit", "reorder_level", "active_ingredients", "min_hours"},
     "batches": {"batch_id", "supply_id", "batch_number", "expiration_date", "stock_level",
                 "is_active"},
     "inventory": {"inv_id", "inv_date", "batch_id", "item_in", "item_out", "reason", "note",

@@ -82,12 +82,27 @@ def get_medication_details(**kwargs):
             s.supply_id,
             s.supply_name,
             s.auto_deduct,
-            m.quantity
+            s.unit,
+            m.quantity,
+            m.dose,
+            m.given_at,
+            m.given_by,
+            m.warning,
+            m.override_reason,
+            nullif(trim(coalesce(st.first_name, '') || ' ' || coalesce(st.last_name, '')), '') AS given_by_name
             FROM medication_details m
             JOIN supplies s on s.supply_id = m.supply_id
+            LEFT JOIN staff st ON st.staff_id = m.given_by
             WHERE visit_id = ?
+            ORDER BY m.medication_detail_id
             """
     return getprocess(sql, values)
+
+
+def visit_basics(visit_id):
+    """Whose visit it is and when, or None if there is no such visit."""
+    rows = getprocess("SELECT visit_id, patient_id, visit_datetime FROM visit_logs WHERE visit_id = ?", [visit_id])
+    return rows[0] if rows else None
 
 
 def get_visit_logs():
@@ -221,10 +236,12 @@ def _insert_medications(cursor, visit_id, medications, staff_id=None):
         quantity = int(med.get("quantity") or 0)
         cursor.execute(
             """
-            INSERT INTO medication_details (visit_id, supply_id, quantity)
-            VALUES (?, ?, ?)
+            INSERT INTO medication_details
+                (visit_id, supply_id, quantity, dose, given_at, given_by, warning, override_reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (visit_id, supply_id, quantity),
+            (visit_id, supply_id, quantity, med.get("dose"), med.get("given_at"),
+             med.get("given_by"), med.get("warning"), med.get("override_reason")),
         )
         if _supply_auto_deducts(cursor, supply_id) and quantity > 0:
             _dispense(cursor, supply_id, quantity, visit_id, staff_id)

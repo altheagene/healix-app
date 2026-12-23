@@ -53,7 +53,7 @@ export default function ViewVisit(props: { visit?: any; visitId?: number; patien
     temperature: visitInfo.Temperature ?? visitInfo.temperature,
     patient: props.patient ?? visitInfo,
     allergies,
-    medicines: medicationDetails.map(m => ({ name: m.supply_name, quantity: m.quantity })),
+    medicines: medicationDetails.map(m => ({ name: m.supply_name, quantity: m.quantity, dose: m.dose, given_at: m.given_at })),
   });
 
   const patient = props.patient ?? visitInfo
@@ -104,12 +104,25 @@ export default function ViewVisit(props: { visit?: any; visitId?: number; patien
               <p className="m-0 mb-1 mt-3 text-[10px] font-semibold uppercase tracking-wider text-sage-500">Medicines given</p>
               {medicationDetails.length > 0 ? (
                 <ul className="m-0 list-none p-0 text-[13px]">
-                  {medicationDetails.map(med => (
-                    <li key={med.supply_name} className="flex border-b border-sage-300 py-0.5">
-                      <span className="flex-1">{med.supply_name}</span>
-                      {med.quantity > 0 && <span className="font-mono">× {med.quantity}</span>}
-                    </li>
-                  ))}
+                  {medicationDetails.map((med, index) => {
+                    const at = visitDateParts(med.given_at)
+                    const given = [med.dose, at.time && `given ${at.date === when.date ? "" : `${at.date}, `}${at.time}`,
+                      med.given_by_name && `by ${med.given_by_name}`].filter(Boolean).join(" · ")
+                    return (
+                      <li key={index} className="border-b border-sage-300 py-1">
+                        <div className="flex">
+                          <span className="flex-1">{med.supply_name}</span>
+                          {med.quantity > 0 && <span className="font-mono">× {med.quantity}</span>}
+                        </div>
+                        {given && <p className="m-0 text-xs text-sage-600">{given}</p>}
+                        {med.warning && (
+                          <p className="m-0 mt-1 rounded-sm bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                            {med.warning} <span className="font-semibold">Given anyway: {med.override_reason}</span>
+                          </p>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : <p className="m-0 text-[13px] text-sage-400">None</p>}
             </LogSection>

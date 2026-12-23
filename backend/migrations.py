@@ -41,6 +41,18 @@ COLUMNS = [
     # the item needs reordering. See models/inventory_model.py.
     ("supplies", "unit", "TEXT"),
     ("supplies", "reorder_level", "INTEGER"),
+    # What the medicine contains and how long to leave between doses, for the checks in
+    # models/medicine_safety.py.
+    ("supplies", "active_ingredients", "TEXT"),
+    ("supplies", "min_hours", "INTEGER"),
+    # How a medicine was given. Rows saved before these have none; the visit's own time
+    # stands in for given_at. `warning` is what the nurse was told, `override_reason` why
+    # it was given anyway.
+    ("medication_details", "dose", "TEXT"),
+    ("medication_details", "given_at", "TEXT"),
+    ("medication_details", "given_by", "INTEGER"),
+    ("medication_details", "warning", "TEXT"),
+    ("medication_details", "override_reason", "TEXT"),
     # Staff who leave are switched off, not deleted, so their name stays on past records.
     ("staff", "is_active", "INTEGER NOT NULL DEFAULT 1"),
     # Set when an admin chooses someone's password, or theirs is weaker than the rules

@@ -33,7 +33,7 @@ export interface ClinicLog {
     notified_method?: string | null
     notified_at?: string | null
     allergies?: string[]
-    medicines?: { name: string; quantity?: number | null }[]
+    medicines?: { name: string; quantity?: number | null; dose?: string | null; given_at?: string | null }[]
     patient?: LogPatient | null
 }
 
@@ -226,8 +226,19 @@ export async function drawClinicLog(log: ClinicLog): Promise<jsPDF> {
     doc.rect(M, y, inner, 14)
     doc.setTextColor(...INK)
     doc.text("MEDICINE", M + 6, y + 10)
-    doc.text("QTY", M + inner - 60, y + 10)
-    doc.line(M + inner - 70, y, M + inner - 70, y + 14 + rows * 16)
+    const doseX = M + inner * 0.46
+    const timeX = M + inner * 0.76
+    const qtyX = M + inner * 0.9
+    doc.text("DOSE", doseX + 6, y + 10)
+    doc.text("TIME", timeX + 6, y + 10)
+    doc.text("QTY", qtyX + 6, y + 10)
+    for (const x of [doseX, timeX, qtyX]) doc.line(x, y, x, y + 14 + rows * 16)
+    // One line per medicine: anything too long for its column is cut with dots.
+    const fit = (value: string, width: number) => {
+        if (doc.getTextWidth(value) <= width) return value
+        while (value && doc.getTextWidth(`${value}...`) > width) value = value.slice(0, -1)
+        return `${value}...`
+    }
     y += 14
     doc.setFont("helvetica", "normal")
     doc.setFontSize(9.5)
@@ -235,8 +246,11 @@ export async function drawClinicLog(log: ClinicLog): Promise<jsPDF> {
         doc.rect(M, y, inner, 16)
         const med = medicines[i]
         if (med) {
-            doc.text(med.name, M + 6, y + 11.5)
-            if (med.quantity) doc.text(String(med.quantity), M + inner - 60, y + 11.5)
+            doc.text(fit(med.name, doseX - M - 10), M + 6, y + 11.5)
+            if (med.dose) doc.text(fit(med.dose, timeX - doseX - 10), doseX + 6, y + 11.5)
+            const { time } = visitDateParts(med.given_at)
+            if (time) doc.text(time, timeX + 6, y + 11.5)
+            if (med.quantity) doc.text(String(med.quantity), qtyX + 6, y + 11.5)
         }
         y += 16
     }

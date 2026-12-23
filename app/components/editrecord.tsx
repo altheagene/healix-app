@@ -5,7 +5,8 @@ import { ModalForm } from "./form"
 import { LogSheet, LogSheetHeader } from "./clinicform"
 import { PdfPreview } from "./pdfbutton"
 import { clinicLogReport } from "../clinicLogPdf"
-import VisitFields, { type MedicineChoice, type MedicineRow } from "./visitfields"
+import VisitFields, { type MedicineChoice } from "./visitfields"
+import { medicineProblem, useMedicineCheck, type MedicineRow } from "../medicineCheck"
 import { notify } from "../notify"
 
 export default function EditRecord(props: any) {
@@ -18,6 +19,7 @@ export default function EditRecord(props: any) {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState("")
   const [printing, setPrinting] = React.useState(false)
+  const check = useMedicineCheck(details?.patient_id, details?.visit_datetime, medications, details?.visit_id)
 
   React.useEffect(() => {
     apiFetch(`/getallservices`).then(res => res.json()).then(data => setServices(Array.isArray(data) ? data : []))
@@ -49,12 +51,18 @@ export default function EditRecord(props: any) {
     apiFetch(`/getpatientallergies?idnum=${record.patient_id}`).then(res => res.json())
       .then(data => setAllergies(Array.isArray(data) ? data : []))
     apiFetch(`/getmedicationdetails?idnum=${record.visit_id}`).then(res => res.json())
-      .then(data => setMedications(Array.isArray(data) ? data.map((m: any) => ({ supply_id: m.supply_id, quantity: m.quantity, auto_deduct: m.auto_deduct })) : []))
+      .then(data => setMedications(Array.isArray(data) ? data.map((m: any) => ({
+        supply_id: m.supply_id, supply_name: m.supply_name, quantity: m.quantity, auto_deduct: m.auto_deduct,
+        // Older visits did not record a time; the visit's own stands in.
+        dose: m.dose ?? "", given_at: m.given_at ?? record.visit_datetime, override_reason: m.override_reason ?? "",
+      })) : []))
   }, [props.record])
 
   async function save() {
     if (!details) return
     if (!details.complaint?.trim() && !details.notes?.trim()) return setError("Enter the chief complaint.")
+    const problem = medicineProblem(medications, check)
+    if (problem) return setError(problem)
     setSaving(true)
     setError("")
     // The visit and its medicines are updated together, all or nothing.
@@ -66,6 +74,7 @@ export default function EditRecord(props: any) {
     const result = await response?.json().catch(() => ({}))
     setSaving(false)
     if (!response?.ok || !result?.success) {
+      if (result?.warnings) check.show(result.warnings)
       setError(result?.error || "Could not save the visit.")
       return
     }
@@ -86,7 +95,8 @@ export default function EditRecord(props: any) {
     patient: props.patient,
     allergies: allergies.map(a => a.allergy_name),
     medicines: medications.map(row => ({
-      name: medicines.find(m => m.supply_id === Number(row.supply_id))?.supply_name || "", quantity: row.quantity || null,
+      name: medicines.find(m => m.supply_id === Number(row.supply_id))?.supply_name || row.supply_name || "",
+      quantity: row.quantity || null, dose: row.dose, given_at: row.given_at,
     })),
   })
   return (
@@ -101,7 +111,7 @@ export default function EditRecord(props: any) {
       <LogSheet>
       <LogSheetHeader formNo={details.visit_id} date={when.date} time={when.time} patient={props.patient} />
       <VisitFields details={details} onChange={(patch) => setDetails(current => ({ ...(current || {}), ...patch }))}
-        services={services} staff={staffChoices} medicines={medicines} rows={medications} onRowsChange={setMedications}
+        services={services} staff={staffChoices} medicines={medicines} rows={medications} onRowsChange={setMedications} check={check}
         allergies={allergies} />
       </LogSheet>
     </ModalForm>

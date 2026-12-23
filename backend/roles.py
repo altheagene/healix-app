@@ -65,6 +65,7 @@ ROUTE_ROLES = {
     # Clinical writes. The Staff role can read visits, but not save them.
     ("POST", "/addvisitlog"): CLINICIANS,
     ("POST", "/addmedicationdetails"): CLINICIANS,
+    ("POST", "/checkmedicines"): CLINICIANS,
     ("POST", "/updatevisitlog"): CLINICIANS,
     ("POST", "/updatemedicationdetails"): CLINICIANS,
     ("POST", "/visitoutcome"): CLINICIANS,

@@ -1,4 +1,4 @@
-import { DEFAULT_REORDER_LEVEL, UNITS } from "../inventory"
+import { DEFAULT_MIN_HOURS, DEFAULT_REORDER_LEVEL, UNITS } from "../inventory"
 import { CheckboxCard, Field, Section, inputClass, selectClass } from "./form"
 
 export interface ItemForm {
@@ -9,7 +9,12 @@ export interface ItemForm {
     unit: string
     reorder_level: string
     auto_deduct: boolean
+    active_ingredients: string
+    min_hours: string
 }
+
+// The category the visit form offers as medicines (backend list_medicine).
+const MEDICINE_CATEGORY = 1
 
 /** The fields shared by Add item and Edit item. */
 export default function ItemFields({ item, onChange, categories, idPrefix }: {
@@ -55,6 +60,20 @@ export default function ItemFields({ item, onChange, categories, idPrefix }: {
                 </Field>
             </Section>
 
+            {item.category_id === MEDICINE_CATEGORY && (
+                <Section title="Safety checks" description="Used to warn about allergies and repeat doses when it is given at a visit.">
+                    <Field label="Active ingredients" htmlFor={`${idPrefix}-ingredients`} optional hint="Separate with commas. Fill this in for brand names and mixtures.">
+                        <input id={`${idPrefix}-ingredients`} className={inputClass} maxLength={200} value={item.active_ingredients} placeholder="e.g. paracetamol, phenylephrine"
+                            onChange={(e) => set({ active_ingredients: e.target.value })} />
+                    </Field>
+                    <Field label="Hours between doses" htmlFor={`${idPrefix}-hours`} optional
+                        hint={`From the label. Left empty, ${DEFAULT_MIN_HOURS} is used. 0 means no limit.`}>
+                        <input id={`${idPrefix}-hours`} type="number" min={0} max={168} className={inputClass} value={item.min_hours}
+                            placeholder={String(DEFAULT_MIN_HOURS)} onChange={(e) => set({ min_hours: e.target.value })} />
+                    </Field>
+                </Section>
+            )}
+
             <CheckboxCard checked={item.auto_deduct} onChange={(auto_deduct) => set({ auto_deduct })}
                 label="Take it off stock when given at a visit"
                 description="For medicines counted one by one, such as tablets or sachets. Leave off for bottles and supplies." />
@@ -69,5 +88,7 @@ export function itemPayload(item: ItemForm) {
         brand: item.brand.trim(),
         description: item.description.trim(),
         reorder_level: item.reorder_level === "" ? null : Number(item.reorder_level),
+        active_ingredients: item.active_ingredients.trim(),
+        min_hours: item.min_hours === "" ? null : Number(item.min_hours),
     }
 }

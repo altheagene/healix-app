@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request
 
 from models import excuse_model, queue_model
+from models.medicine_safety import as_stored, check_medicines
 from models.report_model import clinic_report
 from models.visit_model import (
     add_medications_for_visit,
@@ -15,6 +16,7 @@ from models.visit_model import (
     get_visit_logs,
     replace_visit_medications,
     update_visit,
+    visit_basics,
 )
 from models.visit_outcome_model import (
     DISPOSITIONS,
@@ -58,12 +60,80 @@ def visit_logs():
     return json_data(get_visit_logs())
 
 
+def _review(medications, patient_id, visit_datetime, visit_id=None, adding=False):
+    """Runs the safety checks and notes on each medicine who gave it, when, and what was
+    warned about. Returns what was found; an entry with needs_reason stops the save.
+
+    Medicines already saved on the visit and not changed keep what was recorded, so fixing
+    a typo in an old visit does not ask again."""
+    visit_time = as_stored(visit_datetime)
+    unmatched = get_medication_details(visit_id=visit_id) if visit_id and not adding else []
+    settled = set()
+    for index, med in enumerate(medications):
+        same = next((old for old in unmatched if old["supply_id"] == med["supply_id"]), None)
+        if same is not None:
+            unmatched.remove(same)
+            before = (same["quantity"] or 0, same["dose"], same["given_at"] or visit_time)
+            # Older forms send neither of these, which leaves them as they were.
+            med.setdefault("dose", same["dose"])
+            med.setdefault("given_at", before[2])
+        med["given_at"] = med.get("given_at") or visit_time
+        med["given_by"] = request.staff["staff_id"]
+        if same is not None and before == (med["quantity"], med["dose"], med["given_at"]):
+            settled.add(index)
+            med.update(given_by=same["given_by"], warning=same["warning"],
+                       override_reason=med["override_reason"] or same["override_reason"])
+
+    # When adding to a visit, what it already holds counts as earlier doses.
+    found = check_medicines(patient_id, medications, visit_datetime, None if adding else visit_id)
+    for entry in found:
+        entry["needs_reason"] = entry["level"] == "warning" and entry["index"] not in settled
+    for index, med in enumerate(medications):
+        if index not in settled:
+            med["warning"] = " ".join(e["message"] for e in found if e["index"] == index and e["needs_reason"]) or None
+            if not med["warning"]:
+                med["override_reason"] = None
+    return found
+
+
+def _refusal(medications, found):
+    """The answer when a warning has no reason written yet, or None when all is well."""
+    if not any(entry["needs_reason"] and not medications[entry["index"]]["override_reason"] for entry in found):
+        return None
+    message = "Check the medicine warnings. To give a medicine anyway, write the reason."
+    return jsonify({"error": message, "code": "medicine_warning", "warnings": found}), 409
+
+
+def _reviewed_for_visit(visit_id, items, adding=False):
+    """(medications, refusal) for medicines sent for a visit that is already saved."""
+    medications = validation.medications(items)
+    visit = visit_basics(visit_id)
+    if visit is None:
+        return medications, None  # the write itself refuses an unknown visit
+    found = _review(medications, visit["patient_id"], visit["visit_datetime"], visit_id, adding)
+    return medications, _refusal(medications, found)
+
+
+@visit_bp.route("/checkmedicines", methods=["POST"])
+def check_medicines_route():
+    """What the form shows while medicines are being chosen. Saving runs the same checks."""
+    data = request.get_json() or {}
+    validation.require(data, "patient_id", "visit_datetime")
+    medications = validation.medications(data.get("medications"))
+    return json_data({"warnings": _review(
+        medications, data["patient_id"], data["visit_datetime"], data.get("visit_id"),
+    )})
+
+
 @visit_bp.route("/addvisitlog", methods=["POST"])
 def add_visit_log_route():
     data = dict(request.get_json() or {})
     # Medicines are saved with the visit, so stock is never deducted for a visit that failed.
     medications = validation.medications(data.pop("medications", None))
     validation.require(data, "patient_id", "service_id", "staff_id", "visit_datetime")
+    refused = _refusal(medications, _review(medications, data["patient_id"], data["visit_datetime"]))
+    if refused:
+        return refused
     # The student is in the clinic from now until an outcome is recorded.
     data.setdefault("time_in", data["visit_datetime"])
     if data.get("disposition"):
@@ -248,7 +318,9 @@ def notify_parent_route():
 def add_medication_details():
     data = request.get_json() or {}
     validation.require(data, "visit_id")
-    medications = validation.medications(data.get("medications"))
+    medications, refused = _reviewed_for_visit(data["visit_id"], data.get("medications"), adding=True)
+    if refused:
+        return refused
     return json_success(add_medications_for_visit(data["visit_id"], medications, request.staff["staff_id"]))
 
 
@@ -269,7 +341,11 @@ def update_visit_log_route():
             if sent in data:
                 fields[key] = data[sent]
     # When the form sends medicines too, they are replaced in the same transaction.
-    medications = validation.medications(data["medications"]) if "medications" in data else None
+    medications = None
+    if "medications" in data:
+        medications, refused = _reviewed_for_visit(data["visit_id"], data["medications"])
+        if refused:
+            return refused
     return json_success(update_visit(data["visit_id"], fields, medications, request.staff["staff_id"]))
 
 
@@ -277,7 +353,9 @@ def update_visit_log_route():
 def update_medication_details():
     data = request.get_json() or {}
     validation.require(data, "visit_id")
-    medications = validation.medications(data.get("medications"))
+    medications, refused = _reviewed_for_visit(data["visit_id"], data.get("medications"))
+    if refused:
+        return refused
     return json_success(replace_visit_medications(data["visit_id"], medications, request.staff["staff_id"]))
 
 

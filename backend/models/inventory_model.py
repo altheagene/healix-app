@@ -64,8 +64,8 @@ def list_batches(supply_id):
 
 def supply_details(supply_id):
     sql = """
-    SELECT s.supply_id, s.supply_name, s.description, c.category_name, s.brand, s.auto_deduct,
-           s.unit, s.reorder_level
+    SELECT s.supply_id, s.supply_name, s.description, s.category_id, c.category_name, s.brand, s.auto_deduct,
+           s.unit, s.reorder_level, s.active_ingredients, s.min_hours
     FROM supplies s
     INNER JOIN supplies_categories c on  s.category_id = c.category_id
     WHERE s.supply_id = ?

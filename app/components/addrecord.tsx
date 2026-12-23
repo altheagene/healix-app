@@ -7,7 +7,8 @@ import { ModalForm, inputClass, secondaryButton } from "./form"
 import { LogChoices, LogField, LogSection, LogSheet, LogSheetHeader, lineInput } from "./clinicform"
 import { PdfPreview } from "./pdfbutton"
 import { clinicLogReport, type ClinicLog } from "../clinicLogPdf"
-import VisitFields, { type MedicineChoice, type MedicineRow } from "./visitfields"
+import VisitFields, { type MedicineChoice } from "./visitfields"
+import { medicineProblem, useMedicineCheck, type MedicineRow } from "../medicineCheck"
 import { notify } from "../notify"
 
 export default function AddRecord(props: any) {
@@ -43,6 +44,7 @@ export default function AddRecord(props: any) {
         picked_up_by: '',
     })
     const set = (patch: Record<string, any>) => setDetails(current => ({ ...current, ...patch }))
+    const check = useMedicineCheck(details.patient_id, details.visit_datetime, medications)
 
     React.useEffect(() => {
         apiFetch(`/getallservices`).then(res => res.json()).then(data => {
@@ -85,6 +87,8 @@ export default function AddRecord(props: any) {
             return setError(details.disposition === "emergency" ? "Say where the student was taken." : "Say where the student was referred.")
         }
         if (details.disposition === "sent_home" && !details.picked_up_by?.trim()) return setError("Say who picked the student up.")
+        const problem = medicineProblem(medications, check)
+        if (problem) return setError(problem)
 
         setSaving(true)
         setError("")
@@ -97,6 +101,7 @@ export default function AddRecord(props: any) {
         const result = await response?.json().catch(() => ({}))
         setSaving(false)
         if (!response?.ok || !result?.visit_id) {
+            if (result?.warnings) check.show(result.warnings)
             setError(result?.error || "Could not save the visit.")
             return
         }
@@ -116,7 +121,7 @@ export default function AddRecord(props: any) {
             allergies: (props.allergies || []).map((a: any) => a.allergy_name),
             medicines: medications.map(row => {
                 const medicine = medicines.find(m => m.supply_id === Number(row.supply_id))
-                return { name: medicine?.supply_name || "", quantity: row.quantity || null }
+                return { name: medicine?.supply_name || "", quantity: row.quantity || null, dose: row.dose, given_at: row.given_at }
             }),
         }
     }
@@ -136,7 +141,7 @@ export default function AddRecord(props: any) {
             <LogSheetHeader date={when.date} time={when.time} patient={props.patient} />
 
             <VisitFields details={details} onChange={set} services={services} staff={staff} medicines={medicines}
-                rows={medications} onRowsChange={setMedications} allergies={props.allergies || []}
+                rows={medications} onRowsChange={setMedications} check={check} allergies={props.allergies || []}
                 extraService={addingService ? (
                     <div className="mt-2 flex gap-2">
                         <label htmlFor="new-service" className="sr-only">New service name</label>

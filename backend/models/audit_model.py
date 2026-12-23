@@ -44,6 +44,7 @@ ACTION_BY_PATH = {
     "/updatevisitlog": "visit_update",
     "/addmedicationdetails": "visit_medication_add",
     "/updatemedicationdetails": "visit_medication_update",
+    "/checkmedicines": "medicine_check",
     "/additem": "inventory_create",
     "/updatesupply": "inventory_update",
     "/deleteitem": "inventory_update",
@@ -328,7 +329,7 @@ def list_my_activity(staff_id, username, limit=10):
         """
         SELECT audit_id, created_at, action, resource, success
         FROM audit_logs
-        WHERE (staff_id = ? AND method = 'POST' AND success = 1)
+        WHERE (staff_id = ? AND method = 'POST' AND success = 1 AND action != 'medicine_check')
            OR (username = ? AND action IN (?, ?, ?, ?))
         ORDER BY audit_id DESC
         LIMIT ?

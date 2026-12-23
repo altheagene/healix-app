@@ -191,7 +191,8 @@ def patient_timeline(patient_id):
                v.disposition, v.referred_to, v.picked_up_by, v.parent_notified, v.notified_method, v.time_out,
                v.Weight AS weight, v.Temperature AS temperature, s.service_name,
                st.first_name || ' ' || st.last_name AS staff_name,
-               (SELECT group_concat(m.quantity || ' x ' || su.supply_name, ', ')
+               (SELECT group_concat(CASE WHEN m.quantity > 0 THEN m.quantity || ' x ' ELSE '' END || su.supply_name
+                                    || CASE WHEN m.dose IS NOT NULL THEN ' (' || m.dose || ')' ELSE '' END, ', ')
                   FROM medication_details m JOIN supplies su ON su.supply_id = m.supply_id
                  WHERE m.visit_id = v.visit_id) AS medicines
         FROM visit_logs v
