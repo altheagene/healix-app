@@ -83,6 +83,8 @@ export default function App() {
   const [mfaSetupRequired, setMfaSetupRequired] = React.useState(false);
   // Signed-out visitors see the landing page first; Sign in shows the form.
   const [showSignIn, setShowSignIn] = React.useState(false);
+  // Opened as an installed app: only staff install it, so it skips the landing page.
+  const [installedApp, setInstalledApp] = React.useState(false);
   // Whether the stored session has been read yet, so signed-in users never see the landing page flash.
   const [sessionChecked, setSessionChecked] = React.useState(false);
   const [, setRoleChecked] = React.useState(0);
@@ -121,6 +123,9 @@ React.useEffect(() => {
   const loggedIn = localStorage.getItem("loggedIn") === "true";
   setValidUser(loggedIn);
   setMustChangePassword(loggedIn && localStorage.getItem("mustChangePassword") === "true");
+  // iPhones and iPads report it through navigator.standalone instead.
+  setInstalledApp(window.matchMedia("(display-mode: standalone)").matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true);
   setSessionChecked(true);
   if (loggedIn) refreshRole();
 
@@ -230,8 +235,8 @@ function passwordChosen() {
           </div>
         </>
         : !sessionChecked ? null
-        : showSignIn ? (
-          <LoginPage validate={validate} onBack={() => setShowSignIn(false)}
+        : showSignIn || installedApp ? (
+          <LoginPage validate={validate} onBack={installedApp ? undefined : () => setShowSignIn(false)}
             setFlash={() => {setFlashMessage('Invalid credentials!'); setTimeout(() => setFlashMessage(""), 3000);}}/>
         ) : (
           <Landing onSignIn={() => setShowSignIn(true)} />
