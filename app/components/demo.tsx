@@ -9,15 +9,16 @@ import Logo from "./logo"
  * Each visitor gets a clinic of their own, which is erased when they leave.
  */
 
+// From least to most access. Nurses and doctors can do the same things in Healix (CLINICIANS
+// in backend/roles.py), so they share a card; the demo signs in as the nurse.
 const DEMO_ROLES = [
-    { role: "nurse", title: "Nurse", icon: "bi-heart-pulse", text: "Record visits, give medicine and call parents. The best place to start." },
-    { role: "doctor", title: "Doctor", icon: "bi-clipboard2-pulse", text: "Assess and refer, with each student's history and reports." },
-    { role: "staff", title: "Front desk", icon: "bi-person-badge", text: "Check students in and book appointments. Reports are hidden." },
-    { role: "admin", title: "Admin", icon: "bi-shield-lock", text: "Everything, plus staff accounts and the audit log." },
+    { role: "staff", title: "Front desk", icon: "bi-person-badge", lead: "Can", can: ["Check students in", "Book appointments", "Log calls to parents"] },
+    { role: "nurse", title: "Nurse or doctor", icon: "bi-heart-pulse", lead: "Front desk, plus", can: ["Record and close visits", "Give medicine and manage stock", "Open clinic reports"] },
+    { role: "admin", title: "Admin", icon: "bi-shield-lock", lead: "Nurse or doctor, plus", can: ["Manage staff accounts", "Reset passwords", "Read the audit log"] },
 ]
 
 const TO_TRY = [
-    "Call in Mika Santos, who is waiting, and give amoxicillin. She is allergic to penicillin.",
+    "As the nurse, call in Mika Santos, who is waiting, and give amoxicillin. She is allergic to penicillin.",
     "Give Rafael Manalo more paracetamol. He had some less than an hour ago.",
     "Switch to the front desk at the top of the page and see what disappears.",
 ]
@@ -69,22 +70,27 @@ export function DemoPage({ ended, onStarted, onSignIn, onBack }: {
                     )}
                     <h1 className="m-0 text-[2.4rem] font-medium leading-tight tracking-tight">Try Healix as anyone in the clinic</h1>
                     <p className="m-0 mt-3 max-w-xl text-[15px] leading-relaxed text-sage-600">
-                        Pick a role to open a working clinic with made-up students. No account needed. Change anything
-                        you like: it is yours alone, and it is erased when you leave.
+                        Pick a role to open a working clinic with made-up students. No account needed. Not sure? Start as
+                        the nurse. Anything you change is yours alone, and is erased when you leave.
                     </p>
                     {error && <div className="mt-6"><FormError>{error}</FormError></div>}
 
-                    <ul className="m-0 mt-8 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
-                        {DEMO_ROLES.map(({ role, title, icon, text }, i) => (
+                    <ul className="m-0 mt-8 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3">
+                        {DEMO_ROLES.map(({ role, title, icon, lead, can }) => (
                             <li key={role}>
                                 <button type="button" onClick={() => start(role)} disabled={Boolean(starting)}
-                                    className={`group flex h-full w-full flex-col items-start rounded-2xl border-none p-5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-wait disabled:opacity-70 ${i === 0 ? "bg-citron-200 hover:bg-citron-300" : "bg-sage-100 hover:bg-sage-200"}`}>
-                                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg text-brand-800" aria-hidden="true">
+                                    className="group flex h-full w-full flex-col items-start rounded-3xl border-none bg-sage-100 p-6 text-left transition hover:bg-citron-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-wait disabled:opacity-70">
+                                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg text-brand-800" aria-hidden="true">
                                         <i className={`bi ${icon}`} />
                                     </span>
-                                    <span className="mt-5 text-base font-semibold text-sage-900">{title}</span>
-                                    <span className="mt-1 text-[13px] leading-relaxed text-sage-700">{text}</span>
-                                    <span className="mt-auto pt-4 text-sm font-semibold text-brand-800">
+                                    <span className="mt-4 text-lg font-semibold text-sage-900">{title}</span>
+                                    <span className="mt-3 text-sm text-sage-600">{lead}</span>
+                                    {can.map(thing => (
+                                        <span key={thing} className="mt-1.5 flex gap-2 text-[15px] leading-snug text-sage-900">
+                                            <i className="bi bi-check-lg text-leaf-700" aria-hidden="true" />{thing}
+                                        </span>
+                                    ))}
+                                    <span className="mt-auto pt-6 text-[15px] font-semibold text-brand-800">
                                         {starting === role ? "Opening the clinic..." : <>Start <i className="bi bi-arrow-right" aria-hidden="true" /></>}
                                     </span>
                                 </button>
