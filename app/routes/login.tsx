@@ -1,4 +1,5 @@
 import { apiFetch } from "../api";
+import ClinicScene from "~/components/clinicscene";
 import Logo from "~/components/logo";
 import { rememberSignIn } from "../session";
 import React from 'react'
@@ -6,7 +7,7 @@ import { Link } from "react-router";
 import { Field, FormError, inputClass } from "~/components/form";
 import { MfaCodeStep } from "~/components/mfa";
 
-/** The sign-in page, in the landing page's style: a lime panel beside the form. */
+/** The sign-in page, in the landing page's style: the clinic picture beside the form. */
 export default function LoginPage(props: { validate: () => void; onBack?: () => void; setFlash?: () => void }) {
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -97,7 +98,7 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
                 </div>
               </Field>
               <button type="submit" disabled={signingIn}
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-citron-300 px-5 py-3 text-sm font-semibold text-brand-900 transition hover:bg-citron-400 disabled:cursor-wait disabled:opacity-70">
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-[15px] font-semibold text-white transition hover:bg-brand-900 disabled:cursor-wait disabled:opacity-70">
                 {signingIn ? "Signing in..." : <>Sign in <i className="bi bi-arrow-right" aria-hidden="true" /></>}
               </button>
             </form>
@@ -123,47 +124,16 @@ export default function LoginPage(props: { validate: () => void; onBack?: () => 
 }
 
 
-/** The lime side panel; decoration only, hidden on phones. */
+/** The picture side; decoration only, hidden on phones. */
 function BrandPanel() {
   return (
-    <aside aria-hidden="true" className="relative m-3 hidden flex-col overflow-hidden rounded-[28px] p-8 lg:flex"
-      style={{
-        background:
-          "radial-gradient(circle at 20% 15%, rgba(255,255,255,0.55) 0 2px, transparent 3px) 0 0 / 22px 22px," +
-          "linear-gradient(160deg, var(--color-citron-200), var(--color-leaf-200))",
-      }}>
-      <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border border-white/50" />
-      <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full border border-white/50" />
-      <div className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full border border-white/40" />
-
-      <Logo />
-      <div className="relative mt-auto">
-        <p className="m-0 max-w-sm text-[2rem] font-medium leading-[1.12] tracking-tight text-sage-900">
+    <aside aria-hidden="true" className="relative m-3 hidden overflow-hidden rounded-3xl bg-leaf-100 lg:block">
+      <ClinicScene bed className="absolute inset-0 h-full w-full" />
+      <div className="absolute inset-x-0 top-0 bg-leaf-100 p-8 pb-6">
+        <Logo />
+        <p className="m-0 mt-6 max-w-sm text-[2rem] font-semibold leading-[1.12] tracking-tight text-sage-900">
           Every visit, medicine and parent call, on record.
         </p>
-
-        <div className="mt-8 max-w-xs rounded-2xl bg-white p-4 shadow-card">
-          <div className="flex items-center justify-between">
-            <p className="m-0 text-xs font-semibold"><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-leaf-500" />In the clinic now</p>
-            <span className="rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-sage-700">2</span>
-          </div>
-          {[["AB", "Andrea B.", "Headache", "12 min"], ["RM", "Rafael M.", "Fever", "28 min"]].map(([initials, name, detail, time]) => (
-            <div key={name} className="mt-3 flex items-center gap-3 rounded-xl bg-sage-50 p-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-800">{initials}</span>
-              <span className="flex-1">
-                <span className="block text-xs font-semibold">{name}</span>
-                <span className="block text-[11px] text-sage-500">{detail}</span>
-              </span>
-              <span className="text-[10px] font-medium text-sage-500">{time}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          {[["Fever", "-rotate-3"], ["First aid", "rotate-2"], ["Medical clearance", "-rotate-2"], ["Headache", "rotate-3"]].map(([text, tilt]) => (
-            <span key={text} className={`rounded-full bg-white px-4 py-2 text-sm font-medium text-sage-800 shadow-card ${tilt}`}>{text}</span>
-          ))}
-        </div>
       </div>
     </aside>
   )
