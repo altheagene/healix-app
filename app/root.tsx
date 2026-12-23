@@ -26,6 +26,10 @@ import IdleSignOut, { IDLE_MINUTES } from "./components/idlesignout";
 // The Content Security Policy and other security headers are set in entry.server.tsx.
 
 export const links: Route.LinksFunction = () => [
+  // Lets browsers install Healix as an app with its own icon and window. It still needs internet:
+  // there is no service worker, so no student records are kept on the device.
+  { rel: "manifest", href: "/manifest.webmanifest" },
+  { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
   {
     rel: "preconnect",
@@ -44,6 +48,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#0b3d3a" />
         
         <Meta />
         <Links />

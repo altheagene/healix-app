@@ -62,6 +62,18 @@ Open http://localhost:5173 and log in with the admin account from `setup_db.py`.
 | `HEALIX_STUDENT_DB` | backend | Path to the student registry database. Defaults to `backend/db/students.db`. |
 | `VITE_API_URL` | frontend, at build time | The API's address. Defaults to `http://127.0.0.1:5000`. |
 
+## Installing it as an app
+
+Healix can have its own icon and window. Open the live site, then:
+
+- **Chrome or Edge on a computer:** click the install icon in the address bar, or use the
+  browser menu's install option.
+- **Android:** browser menu > **Install app** or **Add to Home screen**.
+- **iPhone or iPad:** Share > **Add to Home Screen**.
+
+It is the same website, so it updates by itself and still needs internet. No records are kept
+for offline use. The name, colours and icons are in `public/manifest.webmanifest`.
+
 ## Roles
 
 | Role | Can do |
