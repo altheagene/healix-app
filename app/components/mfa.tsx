@@ -36,6 +36,7 @@ export function MfaCodeStep({ mfaToken, onSignedIn, onBack }: {
 }) {
     const [code, setCode] = React.useState("")
     const [recovery, setRecovery] = React.useState(false)
+    const [remember, setRemember] = React.useState(false)
     const [error, setError] = React.useState("")
     const [checking, setChecking] = React.useState(false)
 
@@ -48,7 +49,7 @@ export function MfaCodeStep({ mfaToken, onSignedIn, onBack }: {
             const response = await apiFetch("/verifymfa", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mfa_token: mfaToken, code }),
+                body: JSON.stringify({ mfa_token: mfaToken, code, remember: remember && !recovery }),
             })
             const result = await response.json().catch(() => ({}))
             if (response.ok && result.user) {
@@ -72,6 +73,16 @@ export function MfaCodeStep({ mfaToken, onSignedIn, onBack }: {
                     : `Open your authenticator app (${AUTHENTICATOR_APPS}) and type the code shown for Healix.`}>
                 <CodeInput id="mfa-code" value={code} onChange={value => { setCode(value); setError("") }} recovery={recovery} />
             </Field>
+            {!recovery && (
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-sage-900">
+                    <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand-800" />
+                    <span>
+                        Remember this device for 30 days
+                        <span className="block text-sage-600">You will still need your password. Leave this off on a shared computer.</span>
+                    </span>
+                </label>
+            )}
             <button type="submit" disabled={checking}
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-citron-300 px-5 py-3 text-sm font-semibold text-brand-900 transition hover:bg-citron-400 disabled:cursor-wait disabled:opacity-70">
                 {checking ? "Checking..." : <>Continue <i className="bi bi-arrow-right" aria-hidden="true" /></>}

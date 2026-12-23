@@ -6,6 +6,7 @@ from auth import clear_session_cookie, create_token, set_session_cookie
 from controllers.mfa_controller import create_mfa_token
 from login_throttle import clear_account, record_failure, retry_after
 from passwords import password_matches, password_problem
+from remembered_device import DEVICE_COOKIE, is_remembered
 from roles import ADMIN, is_known_role, mfa_required_for
 from models.staff_model import (
     add_staff,
@@ -94,7 +95,9 @@ def validate_user_route():
         user["must_change_password"] = 1
     user["must_change_password"] = bool(user.get("must_change_password"))
     token_version = user.get("token_version", 0)
-    if user.get("totp_enabled"):
+    remembered = is_remembered(
+        request.cookies.get(DEVICE_COOKIE), user["staff_id"], user.get("password"), user.get("totp_secret"))
+    if user.get("totp_enabled") and not remembered:
         # The password was right; the 6-digit code comes next (controllers/mfa_controller.py).
         return jsonify({"mfa_required": True, "mfa_token": create_mfa_token(user["staff_id"], token_version)})
     user = public_staff(user)
