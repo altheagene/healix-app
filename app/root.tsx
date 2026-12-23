@@ -17,6 +17,8 @@ import Notices from "./components/notices";
 import { primaryButton, secondaryButton } from "./components/form";
 import React from "react";
 import LoginPage from "./routes/login";
+import { DemoBar, DemoPage } from "./components/demo";
+import { inDemo } from "./session";
 import Landing from "./components/landing";
 import ChangePasswordScreen from "./components/changepassword";
 import { MfaSetupScreen } from "./components/mfa";
@@ -85,6 +87,9 @@ export default function App() {
   const [showSignIn, setShowSignIn] = React.useState(false);
   // Opened as an installed app: only staff install it, so it skips the landing page.
   const [installedApp, setInstalledApp] = React.useState(false);
+  // Looking around on made-up records (components/demo.tsx), and whether that has just run out.
+  const [demo, setDemo] = React.useState(false);
+  const [demoEnded, setDemoEnded] = React.useState(false);
   // Whether the stored session has been read yet, so signed-in users never see the landing page flash.
   const [sessionChecked, setSessionChecked] = React.useState(false);
   const [, setRoleChecked] = React.useState(0);
@@ -122,6 +127,7 @@ React.useEffect(() => {
   // Only a hint: the cookie can't be read from here, so /me (refreshRole) confirms it.
   const loggedIn = localStorage.getItem("loggedIn") === "true";
   setValidUser(loggedIn);
+  setDemo(loggedIn && inDemo());
   setMustChangePassword(loggedIn && localStorage.getItem("mustChangePassword") === "true");
   // iPhones and iPads report it through navigator.standalone instead.
   setInstalledApp(window.matchMedia("(display-mode: standalone)").matches
@@ -130,6 +136,7 @@ React.useEffect(() => {
   if (loggedIn) refreshRole();
 
   const onExpired = () => {
+    if (inDemo()) return leaveDemo(true);
     localStorage.setItem("loggedIn", "false");
     setValidUser(false);
     // They were working a moment ago: take them straight back to the form.
@@ -137,10 +144,15 @@ React.useEffect(() => {
   };
   const onMustChange = () => setMustChangePassword(true);
   const onMfaSetup = () => setMfaSetupRequired(true);
+  // Another tab started or left a demo, or signed in: the cookies are shared, so this tab
+  // would otherwise show the demo while talking to the real clinic, or the reverse.
+  const onOtherTab = (event: StorageEvent) => { if (event.key === "demo") window.location.reload(); };
+  window.addEventListener("storage", onOtherTab);
   window.addEventListener("auth-expired", onExpired);
   window.addEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
   window.addEventListener(MFA_SETUP_EVENT, onMfaSetup);
   return () => {
+    window.removeEventListener("storage", onOtherTab);
     window.removeEventListener("auth-expired", onExpired);
     window.removeEventListener(PASSWORD_CHANGE_EVENT, onMustChange);
     window.removeEventListener(MFA_SETUP_EVENT, onMfaSetup);
@@ -150,6 +162,7 @@ React.useEffect(() => {
 function validate() {
   localStorage.setItem("loggedIn", "true");
   setValidUser(true);
+  setDemo(inDemo());
   setMustChangePassword(localStorage.getItem("mustChangePassword") === "true");
   // Picks up whether two-step sign-in still needs setting up.
   refreshRole();
@@ -158,7 +171,23 @@ function validate() {
   setTimeout(() => setFlashMessage(""), 3000);
 }
 
+/** Leaving erases the demo's records on the server. `ended` when it ran out by itself. */
+function leaveDemo(ended = false) {
+  if (!ended) apiFetch("/signout", { method: "POST" }).catch(() => {});
+  localStorage.removeItem("demo");
+  localStorage.setItem("loggedIn", "false");
+  setValidUser(false);
+  setDemo(false);
+  setShowSignIn(false);
+  setShowLogoutModal(false);
+  setMustChangePassword(false);
+  setMfaSetupRequired(false);
+  setDemoEnded(ended);
+  navigate(ended ? "/demo" : "/", { replace: true });
+}
+
 function logout() {
+  if (demo) return leaveDemo();
   // End the session on the server too, so a copied token stops working.
   apiFetch("/logout", { method: "POST" }).catch(() => {});
   setShowLogoutModal(false);
@@ -176,6 +205,7 @@ function logout() {
 const idleSignOut = React.useCallback(() => {
   // Page scripts can't clear the HttpOnly cookie, so the server does.
   apiFetch("/signout", { method: "POST" }).catch(() => {});
+  if (inDemo()) return leaveDemo(true);
   localStorage.setItem("loggedIn", "false");
   setValidUser(false);
   setShowSignIn(true);
@@ -210,8 +240,9 @@ function passwordChosen() {
       ) : validUser && mfaSetupRequired ? (
         <MfaSetupScreen onDone={() => setMfaSetupRequired(false)} onSignOut={logout} />
       ) : validUser ?
-        <>
-          <div id="main-content">
+        <div className="flex h-screen flex-col">
+          {demo && <DemoBar onLeave={() => leaveDemo()} />}
+          <div id="main-content" style={{ flex: 1, minHeight: 0, height: "auto" }}>
             <Navbar
               expanded={showNavbar}
               onToggle={() => setShowNavbar(open => !open)}
@@ -233,8 +264,14 @@ function passwordChosen() {
               </Modal>
             )}
           </div>
-        </>
+        </div>
         : !sessionChecked ? null
+        : location.pathname === "/demo" ? (
+          <DemoPage ended={demoEnded}
+            onStarted={() => { validate(); navigate("/", { replace: true }); }}
+            onSignIn={() => { setShowSignIn(true); navigate("/"); }}
+            onBack={() => { setShowSignIn(false); navigate("/"); }} />
+        )
         : showSignIn || installedApp ? (
           <LoginPage validate={validate} onBack={installedApp ? undefined : () => setShowSignIn(false)}
             setFlash={() => {setFlashMessage('Invalid credentials!'); setTimeout(() => setFlashMessage(""), 3000);}}/>

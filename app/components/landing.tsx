@@ -1,4 +1,5 @@
 import React from "react"
+import { Link } from "react-router"
 import Logo from "~/components/logo";
 
 /*
@@ -158,7 +159,8 @@ function Hero({ onSignIn }: { onSignIn: () => void }) {
                 </p>
                 <div style={delay(0.28)} className="rise mt-7 flex flex-wrap gap-3">
                     <button type="button" onClick={onSignIn} className={limePill}>Sign in to Healix</button>
-                    <a href="#features" className={`${outlinePill} no-underline`}>Explore features</a>
+                    <Link to="/demo" className={`${outlinePill} no-underline`}>Try the demo</Link>
+                    <a href="#features" className="inline-flex items-center px-2 py-2.5 text-sm font-semibold text-brand-900 no-underline hover:underline">Explore features</a>
                 </div>
 
                 <div className="mt-auto pt-12">
@@ -386,9 +388,12 @@ function Closing({ onSignIn }: { onSignIn: () => void }) {
                     <h2 id="closing-heading" className="m-0 text-[1.75rem] font-medium leading-tight tracking-tight">Ready for today's first visit?</h2>
                     <p className="m-0 mt-2 text-sm text-sage-700">Sign in with the account your clinic admin gave you.</p>
                 </div>
-                <button type="button" onClick={onSignIn} className={`${pill} group bg-brand-800 text-white hover:bg-brand-900`}>
-                    Sign in <i className="bi bi-arrow-right transition-transform group-hover:translate-x-1" aria-hidden="true" />
-                </button>
+                <div className="flex flex-wrap gap-3">
+                    <Link to="/demo" className={`${outlinePill} no-underline`}>Try the demo</Link>
+                    <button type="button" onClick={onSignIn} className={`${pill} group bg-brand-800 text-white hover:bg-brand-900`}>
+                        Sign in <i className="bi bi-arrow-right transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                    </button>
+                </div>
             </div>
         </section>
     )

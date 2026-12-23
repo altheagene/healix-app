@@ -23,7 +23,8 @@ REFRESH_AFTER = 60
 MAX_SESSION = 12 * 60 * 60
 _serializer = URLSafeTimedSerializer(SECRET, salt="healix-login")
 
-SESSION_COOKIE = "healix_session"
+# The demo (demo_app.py) uses another name, so the two never overwrite each other.
+SESSION_COOKIE = os.environ.get("HEALIX_SESSION_COOKIE", "healix_session")
 # Browsers keep Secure cookies off plain http, except on localhost. Turn it off only for
 # a test server on plain http that is not localhost.
 COOKIE_SECURE = os.environ.get("HEALIX_COOKIE_SECURE", "1") != "0"
