@@ -140,7 +140,7 @@ def test_a_connection_goes_back_clean():
 def test_an_empty_server_gets_tables_and_a_first_admin():
     name = f"{DB}_first"
     settings = {key: os.environ[key] for key in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_USER", "MYSQL_PASSWORD")}
-    settings["MYSQL_DATABASE"] = name
+    settings |= {"MYSQL_DATABASE": name, "HEALIX_SCHOOL": "st-mary"}
     try:
         without = _start(**settings)
         assert without.returncode != 0 and "HEALIX_ADMIN_USERNAME" in without.stderr

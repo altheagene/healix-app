@@ -26,6 +26,7 @@ STUDENTS = _tmp / "students.db"
 TEST_MYSQL = os.environ.get("HEALIX_TEST_MYSQL", "")
 for name in [name for name in os.environ if name.startswith("MYSQL_")]:
     del os.environ[name]  # never the clinic's own database
+os.environ.pop("HEALIX_SCHOOL", None)
 if TEST_MYSQL:
     _host, _port = TEST_MYSQL.split(":")
     assert _host in ("127.0.0.1", "localhost"), "tests only run against a database on this computer"

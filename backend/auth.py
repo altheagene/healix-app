@@ -12,9 +12,14 @@ import time
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from school_lock import SCHOOL
+
 SECRET = os.environ.get("HEALIX_SECRET")
 if not SECRET:
     raise RuntimeError("Set the HEALIX_SECRET environment variable before starting the server.")
+if SCHOOL:
+    # So one school's sign-ins mean nothing at another, even if the secret was copied.
+    SECRET = f"{SCHOOL}:{SECRET}"
 # A token lasts IDLE_TIMEOUT from when it was signed. Each request with a token older
 # than REFRESH_AFTER gets a freshly signed one back, so a session ends after IDLE_TIMEOUT
 # without requests, and after MAX_SESSION however busy, counted from sign-in.

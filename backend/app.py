@@ -20,6 +20,7 @@ from maintenance import run_daily_tasks
 from db.connection import MYSQL, check_database, connect, database, enable_wal
 from first_start import add_first_admin, add_reference_rows
 from migrations import run_migrations
+from school_lock import check_school
 from login_throttle import ensure_throttle_table
 from passwords import upgrade_plaintext_passwords
 from controllers.appointment_controller import appointment_bp
@@ -77,6 +78,7 @@ if MYSQL:
     from db.mysql import create_database, create_tables
 
     create_database(database)
+    check_school()
     _conn = connect(database)
     create_tables(_conn, os.path.join(os.path.dirname(os.path.abspath(__file__)), "db", "schema_mysql.sql"))
     _conn.close()
@@ -84,6 +86,7 @@ if MYSQL:
     add_reference_rows()
     add_first_admin()
 else:
+    check_school()
     ensure_session_column()
     run_migrations()
     ensure_audit_table()

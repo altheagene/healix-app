@@ -152,12 +152,30 @@ the website can be reached from outside. Both have free plans, which change, so 
 
    | Variable | Value |
    |---|---|
+   | `HEALIX_SCHOOL` | A short name for the school, like `st-mary`. It locks the database to that school. |
    | `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD` | From TiDB's Connect window. The user looks like `xxxx.root`. |
    | `HEALIX_ADMIN_USERNAME`, `HEALIX_ADMIN_PASSWORD` | The first admin's sign-in. Used once, while there are no accounts. |
 
    Everything else is set for you. The first build takes a few minutes.
 3. **Sign in** at the address Render gives you. You choose a new password and set up two-step
    sign-in. Then delete `HEALIX_ADMIN_PASSWORD` in Render's settings.
+
+### Another school
+
+Each school gets a separate Healix: its own address, database and accounts. Never put two
+schools in one. For each new school, repeat the steps above with:
+
+- a **new TiDB cluster**, so its login cannot reach any other school's records
+- a **new Blueprint** in Render, from this same repository, with that school's `HEALIX_SCHOOL`
+
+Healix writes the school's name into its database at the first start. A copy set up for
+another school then refuses to start on that database, and so does one whose login can open
+another school's records. The departments in `backend/school.py` and `app/school.ts` are
+still the same for every school.
+
+**A Healix that was running before `HEALIX_SCHOOL` existed** keeps working and warns in its
+log. Lock it before adding a second school: in Render's Environment page delete
+`HEALIX_ADMIN_PASSWORD`, add `HEALIX_SCHOOL`, and save. Everyone signs in once more.
 
 Good to know:
 
@@ -168,6 +186,7 @@ Good to know:
 
 | Variable | What it does |
 |---|---|
+| `HEALIX_SCHOOL` | The school this copy is for. A new TiDB or MySQL database needs it. |
 | `MYSQL_HOST` | Turns MySQL/TiDB on. Without it the API uses the SQLite file. |
 | `MYSQL_PORT`, `MYSQL_DATABASE` | Default to `3306` and `healix`. TiDB uses port `4000`. |
 | `MYSQL_SSL` | `1` encrypts the connection. Required unless the database is on the same machine. |
