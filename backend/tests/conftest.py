@@ -1,5 +1,10 @@
 """Test setup. Every test gets a fresh database built from db/schema.sql with made-up
-data, so no test ever reads or writes the real clinic database."""
+data, so no test ever reads or writes the real clinic database.
+
+By default that is a SQLite file. To run the same tests on a local TiDB or MySQL:
+    docker run -d --rm --name healix-tidb -p 127.0.0.1:4000:4000 pingcap/tidb:v8.5.4
+    HEALIX_TEST_MYSQL=127.0.0.1:4000 python -m pytest
+They make their own database there, healix_test_<number>, and drop it at the end."""
 
 import atexit
 import os
@@ -18,6 +23,17 @@ DB = _tmp / "clinic.db"
 TEMPLATE = _tmp / "template.db"
 STUDENTS = _tmp / "students.db"
 
+TEST_MYSQL = os.environ.get("HEALIX_TEST_MYSQL", "")
+for name in [name for name in os.environ if name.startswith("MYSQL_")]:
+    del os.environ[name]  # never the clinic's own database
+if TEST_MYSQL:
+    _host, _port = TEST_MYSQL.split(":")
+    assert _host in ("127.0.0.1", "localhost"), "tests only run against a database on this computer"
+    os.environ.update(MYSQL_HOST=_host, MYSQL_PORT=_port, MYSQL_DATABASE=f"healix_test_{os.getpid()}",
+                      MYSQL_USER=os.environ.get("HEALIX_TEST_MYSQL_USER", "root"),
+                      MYSQL_PASSWORD=os.environ.get("HEALIX_TEST_MYSQL_PASSWORD", ""))
+    DB = STUDENTS = os.environ["MYSQL_DATABASE"]
+
 # Must be set before any backend module is imported, because they read it at import.
 os.environ.update(
     HEALIX_SECRET="test-only-secret",
@@ -30,7 +46,7 @@ sys.path.insert(0, str(BACKEND))
 
 # Opens files the way the app does, so the suite also runs against encrypted databases:
 #   HEALIX_DB_KEY=<64 hex characters> python -m pytest
-from db.connection import Row, connect  # noqa: E402
+from db.connection import MYSQL, Row, connect  # noqa: E402
 
 PASSWORD = "correct-horse-1"
 # Admins and doctors must use two-step sign-in (roles.MFA_REQUIRED_ROLES); in the test
@@ -39,21 +55,35 @@ MFA_SECRET = "JBSWY3DPEHPK3PXP"
 ROLE_USERS = {1: "staff", 2: "nurse", 3: "doctor", 4: "admin"}
 
 
+_hashed = None
+
+
 def _build_database(path):
+    conn = connect(path)
+    if MYSQL:
+        from db.mysql import create_tables
+        create_tables(conn, BACKEND / "db" / "schema_mysql.sql")
+    else:
+        conn.executescript((BACKEND / "db" / "schema.sql").read_text(encoding="utf-8"))
+    _add_rows(conn)
+    conn.commit()
+    conn.close()
+
+
+def _add_rows(conn):
     from werkzeug.security import generate_password_hash
 
-    conn = connect(path)
-    conn.executescript((BACKEND / "db" / "schema.sql").read_text(encoding="utf-8"))
+    global _hashed
+    _hashed = _hashed or generate_password_hash(PASSWORD)
     conn.executemany(
         "INSERT INTO staff_categories (staff_category_id, category_name) VALUES (?, ?)",
         [(1, "Staff"), (2, "Nurse"), (3, "Doctor"), (4, "Admin")],
     )
-    hashed = generate_password_hash(PASSWORD)
     conn.executemany(
         """INSERT INTO staff (staff_id, first_name, last_name, staff_category_id, sex,
                               phone, email, username, password)
            VALUES (?, 'Test', ?, ?, 'female', '0', ?, ?, ?)""",
-        [(role, name, role, f"{name}@example.com", name, hashed) for role, name in ROLE_USERS.items()],
+        [(role, name, role, f"{name}@example.com", name, _hashed) for role, name in ROLE_USERS.items()],
     )
     conn.execute("INSERT INTO allergies (allergy_id, allergy_name) VALUES (1, 'Penicillin')")
     conn.execute("INSERT INTO conditions (condition_id, condition_name) VALUES (1, 'Asthma')")
@@ -77,37 +107,81 @@ def _build_database(path):
            VALUES (?, '2026-01-01', 1, 1, 'Scheduled')""",
         [(1,), (2,)],
     )
-    conn.commit()
-    conn.close()
 
+
+def _build_registry():
     students = connect(STUDENTS)
-    students.execute("CREATE TABLE students (student_id TEXT PRIMARY KEY, first_name TEXT)")
+    students.execute("DROP TABLE IF EXISTS students")
+    students.execute("CREATE TABLE students (student_id VARCHAR(50) PRIMARY KEY, first_name VARCHAR(50))")
     students.execute("INSERT INTO students VALUES ('S-0001', 'Ana')")
     students.commit()
     students.close()
 
 
+if MYSQL:
+    import mysql.connector
+
+    def _server(sql):
+        with mysql.connector.connect(host=os.environ["MYSQL_HOST"], port=int(os.environ["MYSQL_PORT"]),
+                                     user=os.environ["MYSQL_USER"], password=os.environ["MYSQL_PASSWORD"]) as conn:
+            conn.cursor().execute(sql)
+
+    _server(f"CREATE DATABASE `{DB}`")
+    atexit.register(_server, f"DROP DATABASE `{DB}`")
 _build_database(DB)
+_build_registry()
 import app as app_module  # noqa: E402  runs the startup migrations against DB
 
 # The app switches the database to WAL mode; fold the log back in before copying.
+def _turn_on_mfa(conn):
+    conn.execute("UPDATE staff SET totp_enabled = 1, totp_secret = ? WHERE staff_category_id IN (2, 3, 4)",
+                 [MFA_SECRET])
+    conn.commit()
+
+
 _conn = connect(DB)
-_conn.execute("UPDATE staff SET totp_enabled = 1, totp_secret = ? WHERE staff_category_id IN (2, 3, 4)", [MFA_SECRET])
-_conn.commit()
-_conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+_turn_on_mfa(_conn)
+if not MYSQL:
+    _conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 _conn.close()
-shutil.copyfile(DB, TEMPLATE)
+if not MYSQL:
+    shutil.copyfile(DB, TEMPLATE)
+
+
+def _empty_and_refill():
+    """The MySQL version of copying the template file back: clear every table a test wrote to."""
+    raw = connect(DB)
+    conn = raw.raw
+    with conn.cursor() as cursor:
+        cursor.execute("SHOW TABLES")
+        tables = [name for (name,) in cursor.fetchall() if name != "students"]
+        cursor.execute(" UNION ALL ".join(f"(SELECT '{t}' FROM `{t}` LIMIT 1)" for t in tables))
+        used = [name for (name,) in cursor.fetchall()]
+        cursor.execute("SET foreign_key_checks = 0")
+        for table in used:
+            cursor.execute(f"TRUNCATE TABLE `{table}`")
+        cursor.execute("SET foreign_key_checks = 1")
+    _add_rows(raw)
+    _turn_on_mfa(raw)
+    raw.close()
 
 
 @pytest.fixture(autouse=True)
 def fresh_database():
-    for leftover in (Path(f"{DB}-wal"), Path(f"{DB}-shm")):
-        leftover.unlink(missing_ok=True)
-    shutil.copyfile(TEMPLATE, DB)
+    if MYSQL:
+        _empty_and_refill()
+    else:
+        _copy_template()
     import maintenance
 
     maintenance._last_run = None
     yield
+
+
+def _copy_template():
+    for leftover in (Path(f"{DB}-wal"), Path(f"{DB}-shm")):
+        leftover.unlink(missing_ok=True)
+    shutil.copyfile(TEMPLATE, DB)
 
 
 @pytest.fixture

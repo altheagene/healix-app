@@ -17,7 +17,8 @@ from roles import permission_error, role_name, unlisted_routes
 from security_headers import add_security_headers
 from errors import register_error_handlers
 from maintenance import run_daily_tasks
-from db.connection import check_database, enable_wal
+from db.connection import MYSQL, check_database, connect, database, enable_wal
+from first_start import add_first_admin, add_reference_rows
 from migrations import run_migrations
 from login_throttle import ensure_throttle_table
 from passwords import upgrade_plaintext_passwords
@@ -72,14 +73,25 @@ app.register_blueprint(audit_bp)
 app.register_blueprint(mfa_bp)
 check_database()
 enable_wal()
-ensure_session_column()
-run_migrations()
+if MYSQL:
+    from db.mysql import create_database, create_tables
+
+    create_database(database)
+    _conn = connect(database)
+    create_tables(_conn, os.path.join(os.path.dirname(os.path.abspath(__file__)), "db", "schema_mysql.sql"))
+    _conn.close()
+    run_migrations()
+    add_reference_rows()
+    add_first_admin()
+else:
+    ensure_session_column()
+    run_migrations()
+    ensure_audit_table()
+    ensure_throttle_table()
+    ensure_mfa_table()
+    ensure_queue_table()
+    ensure_excuse_table()
 upgrade_plaintext_passwords()
-ensure_audit_table()
-ensure_throttle_table()
-ensure_mfa_table()
-ensure_queue_table()
-ensure_excuse_table()
 
 OPEN_PATHS = {"/validateuser", "/verifymfa", "/signout"}
 # Reads don't change anything, so only writes need the CSRF header.

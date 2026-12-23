@@ -13,7 +13,7 @@ import os
 import sys
 from datetime import datetime
 
-from db.connection import DB_KEY, connect, database
+from db.connection import DB_KEY, connect, database, sqlite_only
 
 KEEP = int(os.environ.get("HEALIX_BACKUPS_TO_KEEP", "14"))
 BACKUP_DIR = os.environ.get(
@@ -22,6 +22,7 @@ BACKUP_DIR = os.environ.get(
 
 
 def main():
+    sqlite_only("Use TiDB Cloud's own backups instead.")
     if not os.path.exists(database):
         sys.exit(f"No database at {database}")
     os.makedirs(BACKUP_DIR, exist_ok=True)

@@ -1,8 +1,8 @@
 """Visit and medication queries. This file talks to SQLite and does not know about HTTP."""
 
 
-from db.connection import REJECTED_WRITE, connect, database, getprocess
-from db.dbhelper import checked_columns, deleterecord
+from db.connection import FOR_UPDATE, REJECTED_WRITE, connect, database, getprocess
+from db.dbhelper import blank_to_null, checked_columns, deleterecord
 from models.inventory_model import FIRST_TO_EXPIRE, log_movement
 from validation import ValidationError
 
@@ -108,6 +108,7 @@ def visit_basics(visit_id):
 def add_visit_log(medications=(), moved_by=None, **fields):
     """Saves the visit and its medicines, deducting stock, all or nothing.
     Returns the new visit_id, or None if the database refused it."""
+    fields = blank_to_null(fields)
     keys = list(fields.keys())
     values = list(fields.values())
     try:
@@ -150,7 +151,7 @@ def add_medications_for_visit(visit_id, medications, moved_by=None):
 def update_visit(visit_id, fields, medications=None, moved_by=None):
     """Updates the visit and, when medications is given, replaces its medicines
     (returning the old ones to stock first), all or nothing."""
-    fields = {key: value for key, value in fields.items() if key != "visit_id"}
+    fields = blank_to_null({key: value for key, value in fields.items() if key != "visit_id"})
     try:
         checked_columns("visit_logs", fields.keys())
     except ValueError as error:
@@ -242,7 +243,7 @@ def _dispense(cursor, supply_id, quantity, visit_id, staff_id):
         f"""
         SELECT batch_id, stock_level FROM batches
         WHERE supply_id = ? AND stock_level > 0 AND is_active = 1
-        ORDER BY {FIRST_TO_EXPIRE}
+        ORDER BY {FIRST_TO_EXPIRE}{FOR_UPDATE}
         """,
         (supply_id,),
     )

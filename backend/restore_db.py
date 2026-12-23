@@ -14,7 +14,7 @@ import sys
 from datetime import datetime
 
 from backup_db import BACKUP_DIR
-from db.connection import DB_KEY, connect, database, driver
+from db.connection import DB_KEY, connect, database, driver, sqlite_only
 
 
 def inspect(path):
@@ -40,6 +40,7 @@ def inspect(path):
 
 
 def main():
+    sqlite_only("Restore from TiDB Cloud instead.")
     args = [arg for arg in sys.argv[1:] if arg != "--check"]
     if len(args) != 1:
         sys.exit(__doc__)

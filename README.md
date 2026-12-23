@@ -114,22 +114,40 @@ carefully as the database.
 
 ## Deploying
 
-### Frontend: Vercel
+Healix runs on **[Render](https://render.com)** with a **[TiDB Cloud](https://tidbcloud.com)**
+database. `render.yaml` sets up one web service that holds both the website and the API; only
+the website can be reached from outside. Both have free plans, which change, so check them first.
 
-Import the repository in Vercel; it detects React Router. Set `VITE_API_URL` to the API's
-public address in the project's environment variables, then deploy. The Vercel preset in
-`react-router.config.ts` switches on automatically during Vercel builds.
+1. **Database.** Create a cluster in TiDB Cloud, in the same region as the app (Singapore in
+   `render.yaml`). Click **Connect** and create a password. Note the host, user and password.
+   Healix creates its own `healix` database and tables.
+2. **App.** In Render choose **New > Blueprint** and pick this repository. It asks for:
 
-### Backend: a host with a persistent disk
+   | Variable | Value |
+   |---|---|
+   | `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD` | From TiDB's Connect window. The user looks like `xxxx.root`. |
+   | `HEALIX_ADMIN_USERNAME`, `HEALIX_ADMIN_PASSWORD` | The first admin's sign-in. Used once, while there are no accounts. |
 
-The API keeps its data in a SQLite file, so it needs a server whose disk survives
-restarts. Vercel's Python functions do not have one: the database would be lost.
-Any small VM or a platform with persistent volumes works (for example Railway or Render
-with a volume, or Fly.io). `backend/Procfile` starts it with waitress. Set:
+   Everything else is set for you. The first build takes a few minutes.
+3. **Sign in** at the address Render gives you. You choose a new password and set up two-step
+   sign-in. Then delete `HEALIX_ADMIN_PASSWORD` in Render's settings.
 
-- `HEALIX_SECRET`, a long random value
-- `HEALIX_ALLOWED_ORIGINS`, your Vercel URL, e.g. `https://healix.vercel.app`
-- `HEALIX_TRUST_PROXY=1`, as these platforms put a proxy in front
-- `HEALIX_DB`, pointing at the persistent volume, e.g. `/data/clinic.db`
+Good to know:
 
-Then run `python setup_db.py` once on the server, and schedule `python backup_db.py`.
+- On Render's free plan the app sleeps when nobody uses it, and the next visit takes about a minute.
+- The database starts empty. Records on your own computer are not copied to it.
+- `backup_db.py` and the other database scripts are for SQLite files. On TiDB, check which
+  backups your plan includes before you keep real records there.
+
+| Variable | What it does |
+|---|---|
+| `MYSQL_HOST` | Turns MySQL/TiDB on. Without it the API uses the SQLite file. |
+| `MYSQL_PORT`, `MYSQL_DATABASE` | Default to `3306` and `healix`. TiDB uses port `4000`. |
+| `MYSQL_SSL` | `1` encrypts the connection. Required unless the database is on the same machine. |
+| `HEALIX_CLIENT_IP_HEADER` | The header with the visitor's real address: `cf-connecting-ip` on Render. |
+
+To try the same container on your computer, with Docker:
+
+```
+docker build -f deploy/render.Dockerfile -t healix .
+```

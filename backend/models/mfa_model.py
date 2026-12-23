@@ -7,6 +7,7 @@ so no staff form or API body can set or read it.
 import hashlib
 import secrets
 
+import clock
 from db.connection import getprocess, postprocess
 
 RECOVERY_CODE_COUNT = 10
@@ -82,15 +83,13 @@ def use_recovery_code(staff_id, code):
     if len(normalize_recovery_code(code)) != 10:
         return False
     return postprocess(
-        """UPDATE mfa_recovery_codes SET used_at = datetime('now')
-           WHERE rowid = (SELECT rowid FROM mfa_recovery_codes
-                          WHERE staff_id = ? AND code_hash = ? AND used_at IS NULL LIMIT 1)""",
-        [staff_id, _hash_code(code)],
+        "UPDATE mfa_recovery_codes SET used_at = ? WHERE staff_id = ? AND code_hash = ? AND used_at IS NULL",
+        [clock.timestamp(), staff_id, _hash_code(code)],
     )
 
 
 def recovery_codes_left(staff_id):
     rows = getprocess(
-        "SELECT count(*) AS left FROM mfa_recovery_codes WHERE staff_id = ? AND used_at IS NULL", [staff_id]
+        "SELECT count(*) AS unused FROM mfa_recovery_codes WHERE staff_id = ? AND used_at IS NULL", [staff_id]
     )
-    return rows[0]["left"] if rows else 0
+    return rows[0]["unused"] if rows else 0
