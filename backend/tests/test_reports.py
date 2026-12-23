@@ -1,6 +1,8 @@
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
-TODAY = date.today()
+import clock
+
+TODAY = clock.today()
 
 
 def _visit(client, h, days_ago=0, hour=9, **extra):

@@ -9,6 +9,7 @@ Only today's entries count, so a line left over from yesterday does not linger.
 
 from datetime import datetime
 
+import clock
 from db.connection import getprocess, insertprocess, postprocess
 
 WAITING, SEEING, DONE, LEFT = "waiting", "seeing", "done", "left"
@@ -33,14 +34,6 @@ def ensure_queue_table():
     postprocess("CREATE INDEX IF NOT EXISTS idx_clinic_queue_status ON clinic_queue(status, arrived_at)", [])
 
 
-def _now():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
-def _today():
-    return datetime.now().strftime("%Y-%m-%d")
-
-
 def patient_exists(patient_id):
     return bool(getprocess("SELECT 1 FROM patients WHERE patient_id = ?", [patient_id]))
 
@@ -49,7 +42,7 @@ def already_here(patient_id):
     """'queue' if they are in today's line, 'visit' if a visit is open, else None."""
     if getprocess(
         "SELECT 1 FROM clinic_queue WHERE patient_id = ? AND status IN (?, ?) AND date(arrived_at) = ?",
-        [patient_id, WAITING, SEEING, _today()],
+        [patient_id, WAITING, SEEING, clock.today().isoformat()],
     ):
         return "queue"
     if getprocess(
@@ -64,7 +57,7 @@ def already_here(patient_id):
 def add_to_queue(patient_id, reason, staff_id):
     return insertprocess(
         "INSERT INTO clinic_queue (patient_id, reason, status, arrived_at, added_by) VALUES (?, ?, ?, ?, ?)",
-        [patient_id, reason, WAITING, _now(), staff_id],
+        [patient_id, reason, WAITING, clock.timestamp(), staff_id],
     )
 
 
@@ -83,9 +76,9 @@ def queue_today():
         WHERE q.status IN (?, ?) AND date(q.arrived_at) = ?
         ORDER BY q.arrived_at, q.queue_id
         """,
-        [WAITING, SEEING, _today()],
+        [WAITING, SEEING, clock.today().isoformat()],
     )
-    now = datetime.now()
+    now = clock.now()
     for row in rows:
         try:
             waited = now - datetime.fromisoformat(row["arrived_at"])
@@ -103,14 +96,14 @@ def queue_entry(queue_id):
 def call_patient(queue_id, staff_id):
     return postprocess(
         "UPDATE clinic_queue SET status = ?, called_at = ?, called_by = ? WHERE queue_id = ? AND status = ?",
-        [SEEING, _now(), staff_id, queue_id, WAITING],
+        [SEEING, clock.timestamp(), staff_id, queue_id, WAITING],
     )
 
 
 def leave_queue(queue_id):
     return postprocess(
         "UPDATE clinic_queue SET status = ?, finished_at = ? WHERE queue_id = ? AND status IN (?, ?)",
-        [LEFT, _now(), queue_id, WAITING, SEEING],
+        [LEFT, clock.timestamp(), queue_id, WAITING, SEEING],
     )
 
 
@@ -118,5 +111,5 @@ def visit_started(patient_id, visit_id):
     """A visit was saved: the patient is off the line and on Clinic now."""
     return postprocess(
         "UPDATE clinic_queue SET status = ?, finished_at = ?, visit_id = ? WHERE patient_id = ? AND status IN (?, ?)",
-        [DONE, _now(), visit_id, patient_id, WAITING, SEEING],
+        [DONE, clock.timestamp(), visit_id, patient_id, WAITING, SEEING],
     )

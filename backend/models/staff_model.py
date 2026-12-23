@@ -1,5 +1,6 @@
 """Staff queries. This file talks to the database and does not know about HTTP."""
 
+import clock
 from db.connection import getprocess, postprocess
 from db.dbhelper import addrecord, getrecord, updaterecord
 from passwords import hash_password
@@ -48,12 +49,12 @@ def list_staff_with_categories():
             s.username,
             s.is_active,
             -- The audit log is kept in UTC; the page shows the clinic's own time.
-            (SELECT datetime(MAX(a.created_at), 'localtime') FROM audit_logs a
+            (SELECT datetime(MAX(a.created_at), ?) FROM audit_logs a
              WHERE a.staff_id = s.staff_id AND a.action IN ('login', 'login_code')) AS last_login
             FROM staff s
             ORDER BY s.is_active DESC, lower(s.last_name), lower(s.first_name)
             """
-    return _attach_role(getprocess(sql, []))
+    return _attach_role(getprocess(sql, [clock.SQL_FROM_UTC]))
 
 
 def find_user_by_username(username):

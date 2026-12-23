@@ -3,8 +3,9 @@
 Every change to a batch's stock goes through move_stock, which writes the change and its
 log row (reason, who, when) in the same transaction, so the log always explains the count."""
 
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
+import clock
 from db.connection import REJECTED_WRITE, connect, database, getprocess, postprocess
 from db.dbhelper import addrecord, checked_columns, getall, updaterecord
 
@@ -35,17 +36,14 @@ DEFAULT_REORDER_LEVEL = 20
 FIRST_TO_EXPIRE = "(expiration_date IS NULL OR expiration_date = ''), expiration_date, batch_id"
 
 
-def _now():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
 def log_movement(cursor, batch_id, item_in, item_out, reason, staff_id=None, visit_id=None, note=None):
     cursor.execute(
         """
         INSERT INTO inventory (inv_date, created_at, batch_id, item_in, item_out, reason, note, staff_id, visit_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (date.today().isoformat(), _now(), batch_id, int(item_in), int(item_out), reason, note, staff_id, visit_id),
+        (clock.today().isoformat(), clock.timestamp(), batch_id, int(item_in), int(item_out),
+         reason, note, staff_id, visit_id),
     )
 
 
@@ -155,7 +153,7 @@ def _reorder_level(row):
 def inventory_alerts(days=60):
     """What needs the nurse's attention: stock that expires within `days`, expired
     stock still waiting to be disposed of, and items at or below their reorder level."""
-    today = date.today()
+    today = clock.today()
     batch_columns = """
         b.batch_id, b.batch_number, b.expiration_date, b.stock_level,
         s.supply_id, s.supply_name, s.unit
@@ -280,7 +278,7 @@ def expire_batches():
           AND expiration_date IS NOT NULL AND expiration_date != ''
           AND expiration_date < ?
         """,
-        [date.today().isoformat()],
+        [clock.today().isoformat()],
     )
 
 

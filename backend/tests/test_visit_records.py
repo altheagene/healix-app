@@ -1,12 +1,14 @@
 import csv
 import io
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
-TODAY = date.today()
+import clock
+
+TODAY = clock.today()
 
 
 def _visit(client, h, patient_id=1, days_ago=0, **extra):
-    when = (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+    when = (clock.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
     body = {"patient_id": patient_id, "service_id": 1, "staff_id": 3, "visit_datetime": when, **extra}
     response = client.post("/addvisitlog", headers=h, json=body)
     assert response.json["success"], response.json

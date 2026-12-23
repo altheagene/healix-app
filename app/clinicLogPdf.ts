@@ -8,7 +8,7 @@
 import type { jsPDF } from "jspdf"
 import type { PdfReport } from "./pdf"
 import { ageOn, gradeOf, patientName, type LogPatient } from "./components/clinicform"
-import { DISPOSITIONS, NOTIFY_METHODS, visitDateParts } from "./visitOutcomes"
+import { DISPOSITIONS, NOTIFY_METHODS, localToday, visitDateParts } from "./visitOutcomes"
 
 export interface ClinicLog {
     visit_id?: number | null
@@ -48,7 +48,7 @@ const text = (value: unknown) => (value === null || value === undefined ? "" : S
 /** The PDF preview's report: a form, drawn by drawClinicLog instead of tables. */
 export function clinicLogReport(log: ClinicLog): PdfReport {
     const who = patientName(log.patient).replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "student"
-    const day = text(log.visit_datetime).slice(0, 10) || new Date().toISOString().slice(0, 10)
+    const day = text(log.visit_datetime).slice(0, 10) || localToday()
     return {
         title: "Clinic log form",
         tables: [],

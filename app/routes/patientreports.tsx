@@ -113,15 +113,15 @@ import { apiFetch } from "../api";
 
 import React from "react"
 import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from "recharts";
-import { DISPOSITIONS } from "../visitOutcomes";
+import { DISPOSITIONS, localToday } from "../visitOutcomes";
 
 
 export default function PatientReports()
 {
     
     const [dateRange, setDateRange] = React.useState({
-        from_date: new Date().toISOString().split("T")[0], 
-        to_date: new Date().toISOString().split("T")[0]
+        from_date: localToday(), 
+        to_date: localToday()
     });
 
     const [visitLogs, setVisitLogs] = React.useState<any[]>()

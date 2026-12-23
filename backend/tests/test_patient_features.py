@@ -1,9 +1,11 @@
 from db.connection import connect
-from datetime import date, timedelta
+from datetime import timedelta
+
+import clock
 
 from conftest import STUDENTS
 
-TODAY = date.today()
+TODAY = clock.today()
 
 
 def _add_patient(client, h, student_id, first, last, **extra):

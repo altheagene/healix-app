@@ -8,6 +8,7 @@ Have a clinician review FAMILIES, KNOWN_NAMES and the hours set on each item.
 import re
 from datetime import datetime, timedelta
 
+import clock
 from db.connection import getprocess
 
 # Until an item has its own number of hours, a repeat sooner than this is warned about.
@@ -214,7 +215,7 @@ def check_medicines(patient_id, medications, default_time, visit_id=None):
     """Everything worth saying about these medicines for this patient, in the order given.
     A "warning" needs a reason before the medicine is saved; an "info" is only shown."""
     supplies = _supplies({med["supply_id"] for med in medications})
-    fallback = parse_time(default_time) or datetime.now()
+    fallback = parse_time(default_time) or clock.now()
     times = [parse_time(med.get("given_at")) or fallback for med in medications]
     if not medications:
         return []

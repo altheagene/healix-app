@@ -1,3 +1,4 @@
+import { localToday } from "../visitOutcomes";
 import { apiFetch } from "../api";
 import React from "react";
 
@@ -26,8 +27,8 @@ export default function AppointmentReport() {
   };
 
   const [dateRange, setDateRange] = React.useState({
-    from_date: new Date().toISOString().split("T")[0],
-    to_date: new Date().toISOString().split("T")[0],
+    from_date: localToday(),
+    to_date: localToday(),
   });
 
   const [apptLogs, setApptLogs] = React.useState<any[]>([]);

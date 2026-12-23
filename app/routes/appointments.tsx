@@ -6,7 +6,7 @@ import 'bootstrap-icons/font/bootstrap-icons.css'
 import EditAppointment from '~/components/editappointment'
 import RowActions, { inlineActionClass, rowLinkClass } from '~/components/rowactions'
 import { notify } from '../notify'
-import { visitDateParts } from '../visitOutcomes'
+import { localToday, visitDateParts } from '../visitOutcomes'
 import { SkeletonRows } from '~/components/skeleton'
 import { FilterBar, QuickSelect, type FilterChip } from '~/components/filterbar'
 
@@ -19,7 +19,7 @@ export default function Appointments() {
         window.addEventListener("resize", handleResize)
         return () => window.removeEventListener("resize", handleResize)
     }, [])
-    const today = new Date().toISOString().split('T')[0]
+    const today = localToday()
     const [apptStatus, setApptStatus] = React.useState('All')
     const [apptID, setApptId] = React.useState()
     const apptStatuses = ['All', 'Today', 'Upcoming', 'Completed', 'Cancelled']

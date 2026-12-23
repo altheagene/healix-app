@@ -1,9 +1,8 @@
 """Visit routes. Reads the request, calls the visit model, and returns JSON."""
 
-from datetime import datetime
-
 from flask import Blueprint, jsonify, request
 
+import clock
 from models import excuse_model, queue_model
 from models.medicine_safety import as_stored, check_medicines
 from models.report_model import clinic_report
@@ -22,7 +21,6 @@ from models.visit_outcome_model import (
     DISPOSITIONS,
     NOTIFY_METHODS,
     notify_parent,
-    now_local,
     open_visits,
     record_outcome,
     visit_exists,
@@ -138,7 +136,7 @@ def add_visit_log_route():
     data.setdefault("time_in", data["visit_datetime"])
     if data.get("disposition"):
         _check_outcome(data)
-        data.setdefault("time_out", now_local())
+        data.setdefault("time_out", clock.timestamp())
     else:
         for key in ("disposition", "referred_to", "picked_up_by", "picked_up_at", "time_out"):
             data.pop(key, None)
@@ -186,7 +184,7 @@ def excuse_slips_route():
     """A visit's slips (?visit_id=), or every slip issued on a day (?date=YYYY-MM-DD)."""
     if request.args.get("visit_id"):
         return json_data(excuse_model.slips_for_visit(request.args["visit_id"]))
-    day = validation.iso_date(request.args.get("date") or datetime.now().strftime("%Y-%m-%d"), "date")
+    day = validation.iso_date(request.args.get("date") or clock.today().isoformat(), "date")
     return json_data(excuse_model.slips_on(day))
 
 

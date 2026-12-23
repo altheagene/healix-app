@@ -6,8 +6,8 @@ what the student is excused from and what to do next, never why: the reason stay
 the visit record (DepEd DM 305 s. 2025; Data Privacy Act).
 """
 
-from datetime import datetime
 
+import clock
 from db.connection import getprocess, insertprocess, postprocess
 
 # What a student can be excused from. Must match app/excuseSlips.ts.
@@ -57,7 +57,7 @@ def add_slip(visit, fields, staff_id, role_name):
             visit["visit_id"], visit["patient_id"], ",".join(fields["excused_from"]),
             fields.get("subject"), fields.get("instructor"), fields.get("from_time"), fields.get("to_time"),
             fields.get("pe_until"), fields.get("advice"),
-            staff_id, staff_name(staff_id), role_name, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            staff_id, staff_name(staff_id), role_name, clock.timestamp(),
         ],
     )
 

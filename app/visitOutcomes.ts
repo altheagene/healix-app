@@ -43,6 +43,11 @@ export function localDateTime(date = new Date()) {
     `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
+/** Today at the clinic, "2026-10-28". toISOString() gives the UTC date, still yesterday until 8 am here. */
+export function localToday() {
+  return localDateTime().slice(0, 10)
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 /**

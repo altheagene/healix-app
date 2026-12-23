@@ -1,7 +1,8 @@
 """Patient, allergy, and condition queries. No Flask code lives here."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
+import clock
 from db.connection import REJECTED_WRITE, Row, connect, database, getprocess, studentdb
 from db.dbhelper import addrecord, checked_columns, deletemedical, updaterecord
 from school import BASIC_EDUCATION, STAGES
@@ -90,7 +91,7 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
     escaped = query.strip().lower().replace("!", "!!").replace("%", "!%").replace("_", "!_")
     params = {
         "like": f"%{escaped}%",
-        "frequent_since": (date.today() - timedelta(days=FREQUENT_WINDOW_DAYS)).isoformat(),
+        "frequent_since": (clock.today() - timedelta(days=FREQUENT_WINDOW_DAYS)).isoformat(),
         "frequent": FREQUENT_VISITS,
     }
     clauses = [_SEARCH, "archived = 1" if filters.get("archived") else "archived = 0"]
@@ -117,7 +118,7 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
         clauses.append("condition_count > 0")
     if filters.get("visited_within"):
         clauses.append("last_visit >= :visited_since")
-        params["visited_since"] = (date.today() - timedelta(days=int(filters["visited_within"]))).isoformat()
+        params["visited_since"] = (clock.today() - timedelta(days=int(filters["visited_within"]))).isoformat()
     if filters.get("flag") == "frequent":
         clauses.append("recent_visits >= :frequent")
     elif filters.get("flag") == "missing_info":

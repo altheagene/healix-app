@@ -1,6 +1,7 @@
 """Excuse slips for instructors (models/excuse_model.py)."""
 
-from datetime import datetime
+
+import clock
 
 
 def _visit(client, h):
@@ -22,7 +23,7 @@ def test_front_desk_issues_a_numbered_slip_without_the_reason(client, headers):
     assert "complaint" not in slip and "Stomach" not in str(slip)  # the reason stays in the visit
 
     assert [s["slip_id"] for s in client.get(f"/excuseslips?visit_id={visit_id}", headers=desk).json] == [slip["slip_id"]]
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = clock.now().strftime("%Y-%m-%d")
     assert len(client.get(f"/excuseslips?date={today}", headers=desk).json) == 1
 
 
