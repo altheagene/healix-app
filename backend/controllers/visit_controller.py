@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 
 import clock
 from models import excuse_model, queue_model
+from models.dashboard_model import dashboard
 from models.medicine_safety import as_stored, check_medicines
 from models.report_model import clinic_report
 from models.visit_model import (
@@ -12,7 +13,6 @@ from models.visit_model import (
     get_clinic_visits,
     get_medication_details,
     get_patient_clinic_logs,
-    get_visit_logs,
     replace_visit_medications,
     update_visit,
     visit_basics,
@@ -53,9 +53,9 @@ def medication_details():
     return json_data(get_medication_details(visit_id=visit_id))
 
 
-@visit_bp.route("/getvisitlogs", methods=["GET"])
-def visit_logs():
-    return json_data(get_visit_logs())
+@visit_bp.route("/dashboard", methods=["GET"])
+def dashboard_route():
+    return json_data(dashboard())
 
 
 def _review(medications, patient_id, visit_datetime, visit_id=None, adding=False):

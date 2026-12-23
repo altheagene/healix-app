@@ -34,7 +34,7 @@ def test_empty_middle_name_gives_no_double_space(client, headers, db):
     nurse = headers("nurse")
     _visit(client, nurse)
     assert _search(client, nurse)["visits"][0]["patient_name"] == "Ana Cruz"
-    assert client.get("/getvisitlogs", headers=nurse).json[0]["patient_name"] == "Ana Cruz"
+    assert client.get("/getpatientcliniclogs?idnum=1", headers=nurse).json[0]["patient_name"] == "Ana Cruz"
 
 
 def test_filters_by_date_outcome_and_search(client, headers):

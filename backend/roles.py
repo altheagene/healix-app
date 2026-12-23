@@ -38,7 +38,7 @@ _EVERYONE_GET = (
     "/getmedicationdetails", "/getpatient", "/getpatientallergies",
     "/getpatientcliniclogs", "/getpatientconditions",
     "/getstaffandcateg", "/getstaffcategories", "/getstudent", "/getsupplydetails",
-    "/getvisitlogs", "/me", "/myactivity", "/searchpatients", "/checkin", "/patienttimeline", "/clinicnow",
+    "/dashboard", "/me", "/myactivity", "/searchpatients", "/checkin", "/patienttimeline", "/clinicnow",
     "/searchvisits", "/getvisit", "/getinventoryalerts", "/mfa/status",
 )
 _EVERYONE_POST = (

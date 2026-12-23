@@ -105,27 +105,6 @@ def visit_basics(visit_id):
     return rows[0] if rows else None
 
 
-def get_visit_logs():
-    sql = """
-        SELECT
-            v.visit_id,
-            v.visit_datetime,
-            v.notes,
-            v.Weight,
-            v.Temperature,
-            s.service_name,
-            trim(coalesce(p.first_name, '') || ' ' || coalesce(nullif(trim(p.middle_name), '') || ' ', '')
-                 || coalesce(p.last_name, '')) AS patient_name,
-            st.first_name || ' ' || st.last_name AS staff_name
-        FROM visit_logs v
-        JOIN services s ON v.service_id = s.service_id
-        JOIN patients p ON v.patient_id = p.patient_id
-        JOIN staff st ON v.staff_id = st.staff_id
-        ORDER BY v.visit_datetime DESC
-    """
-    return getprocess(sql, [])
-
-
 def add_visit_log(medications=(), moved_by=None, **fields):
     """Saves the visit and its medicines, deducting stock, all or nothing.
     Returns the new visit_id, or None if the database refused it."""
