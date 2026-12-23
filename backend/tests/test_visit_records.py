@@ -104,3 +104,28 @@ def test_export_is_clinicians_only_filtered_and_safe(client, headers):
     assert len(rows) == 2  # header + today's visit only
     assert rows[1][8].startswith("'=")  # spreadsheet would otherwise run it as a formula
     assert rows[1][9] == "Returned to class"
+
+
+def test_older_report_keeps_notes_to_clinicians(client, headers):
+    nurse, staff = headers("nurse"), headers("staff")
+    _visit(client, nurse, complaint="Fever", notes="private note")
+    period = f"fromdate={TODAY.isoformat()}&todate={TODAY.isoformat()}"
+
+    for h, sees_notes in ((nurse, True), (headers("doctor"), True), (headers("admin"), True), (staff, False)):
+        row = client.get(f"/clinic_visits?{period}", headers=h).json[0]
+        assert row["complaint"] == "Fever" and ("notes" in row) is sees_notes
+        text = client.get(f"/generateclinicreport?{period}", headers=h).get_data(as_text=True)
+        rows = list(csv.reader(io.StringIO(text)))
+        assert ("private note" in text) is sees_notes and ("Notes" in rows[0]) is sees_notes
+        assert len(rows) == 2 and len(rows[0]) == len(rows[1])
+
+
+def test_older_report_views_are_audited(client, headers, db):
+    staff = headers("staff")
+    period = f"fromdate={TODAY.isoformat()}&todate={TODAY.isoformat()}"
+    client.get(f"/clinic_visits?{period}", headers=staff)
+    client.get(f"/generateclinicreport?{period}", headers=staff)
+    logged = db.execute(
+        "SELECT action, details FROM audit_logs WHERE username = 'staff' AND method = 'GET' ORDER BY audit_id").fetchall()
+    assert [row["action"] for row in logged] == ["visit_list_view", "visit_export"]
+    assert TODAY.isoformat() in logged[0]["details"]

@@ -77,6 +77,8 @@ ACTION_BY_PATH = {
     "/leavequeue": "queue_leave",
     "/notifyparent": "parent_notified",
     "/searchvisits": "visit_list_view",
+    "/clinic_visits": "visit_list_view",
+    "/generateclinicreport": "visit_export",
     "/getvisit": "visit_view",
     "/download/visits": "visit_export",
 }
@@ -94,6 +96,7 @@ VIEW_PATHS = {
     "/patienttimeline",
     "/patientsummary",
     "/searchvisits",
+    "/clinic_visits",
     "/getvisit",
 }
 

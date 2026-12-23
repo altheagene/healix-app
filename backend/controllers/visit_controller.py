@@ -25,6 +25,7 @@ from models.visit_outcome_model import (
     record_outcome,
     visit_exists,
 )
+from roles import CLINICIANS
 import validation
 from views.api_view import json_data, json_error, json_success
 from models.visit_search_model import get_visit, search_visits, visits_for_export
@@ -33,12 +34,19 @@ from views.report_view import clinic_visits_csv, visits_csv
 visit_bp = Blueprint("visits", __name__)
 
 
+def _report_visits():
+    """The visits in the dates asked for. A report covers everyone at once, so only a nurse,
+    doctor or admin gets the notes with it."""
+    visits = get_clinic_visits(from_date=request.args.get("fromdate"), to_date=request.args.get("todate"))
+    if request.staff["staff_category_id"] not in CLINICIANS:
+        for visit in visits:
+            del visit["notes"]
+    return visits
+
+
 @visit_bp.route("/clinic_visits", methods=["GET"])
 def clinic_visits():
-    return json_data(get_clinic_visits(
-        from_date=request.args.get("fromdate"),
-        to_date=request.args.get("todate"),
-    ))
+    return json_data(_report_visits())
 
 
 @visit_bp.route("/getpatientcliniclogs", methods=["GET"])
@@ -368,8 +376,4 @@ def clinic_report_route():
 
 @visit_bp.route("/generateclinicreport", methods=["GET"])
 def generate_clinic_report():
-    visits = get_clinic_visits(
-        from_date=request.args.get("fromdate"),
-        to_date=request.args.get("todate"),
-    )
-    return clinic_visits_csv(visits)
+    return clinic_visits_csv(_report_visits(), with_notes=request.staff["staff_category_id"] in CLINICIANS)

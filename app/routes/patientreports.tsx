@@ -157,11 +157,8 @@ export default function PatientReports()
     const outcomesRecorded = outcomeCounts.reduce((sum, o) => sum + o.count, 0);
     const topComplaints = [...complaintCounts.values()].sort((a, b) => b.count - a.count).slice(0, 8);
     const visitsWithoutComplaint = (visitLogs?.length ?? 0) - [...complaintCounts.values()].reduce((sum, c) => sum + c.count, 0);
-     React.useEffect(() => {
-        apiFetch(`/clinic_visits?fromdate=${dateRange.from_date}&todate=${dateRange.to_date}`)
-        .then(res => res.json())
-        .then(data => setVisitLogs(data))
-    }, [])
+    // The server sends notes only to nurses, doctors and admins.
+    const showNotes = Boolean(visitLogs?.some(v => "notes" in v));
 
     React.useEffect(() => {
          apiFetch(`/clinic_visits?fromdate=${dateRange.from_date}&todate=${dateRange.to_date}`)
@@ -181,9 +178,6 @@ export default function PatientReports()
 
     
     const colors = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc949"];
-
-    console.log(visitLogs)
-    console.log(dateRange)
 
     const boxStyle: React.CSSProperties = {
     border: "1px solid #ccc",
@@ -333,7 +327,7 @@ export default function PatientReports()
                             <th>Type</th>
                             <th>Date</th>
                             <th>Attending</th>
-                            <th>Notes</th>
+                            {showNotes && <th>Notes</th>}
                         </tr>
                     </thead>
                     {visitLogs?.map(visit => {
@@ -343,7 +337,7 @@ export default function PatientReports()
                                 <td>{visit.service_name}</td>
                                 <td>{visit.visit_datetime}</td>
                                 <td>{visit.staff_name}</td>
-                                <td>{visit.notes}</td>
+                                {showNotes && <td>{visit.notes}</td>}
                             </tr>
                         )
                         })
