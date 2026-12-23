@@ -140,3 +140,61 @@ def test_a_password_found_in_a_breach_must_be_replaced_at_sign_in(client, monkey
 @pytest.mark.parametrize("bad", ["", "12345", "abcdef", None])
 def test_malformed_codes(bad):
     assert totp.matching_step(MFA_SECRET, bad) is None
+
+
+def _remember(client, username="nurse", **extra):
+    """Signs in with a code. Returns the device cookie, or None, and leaves it in the browser."""
+    token = _password_step(client, username)["mfa_token"]
+    done = client.post("/verifymfa", json={"mfa_token": token, "code": current_code(), "remember": True, **extra})
+    assert done.status_code == 200, done.json
+    take_session(client)
+    return client.get_cookie("healix_device")
+
+
+def test_a_remembered_device_needs_only_the_password(client):
+    cookie = _remember(client)
+    assert cookie.http_only and cookie.secure and cookie.same_site == "Strict" and cookie.max_age == 30 * 24 * 60 * 60
+    step = _password_step(client, "nurse")
+    assert step["user"]["username"] == "nurse" and "mfa_required" not in step
+    h = {"Authorization": "Bearer " + take_session(client)}
+    # Signing out does not forget the device.
+    assert client.post("/logout", headers=h).status_code == 200
+    assert "user" in _password_step(client, "nurse")
+    wrong = client.post("/validateuser", json={"username": "nurse", "password": "not the password"})
+    assert wrong.status_code == 401
+
+
+def test_a_device_is_remembered_for_one_person_and_only_when_asked(client):
+    assert _remember(client, remember=False) is None
+    _remember(client, "doctor")
+    assert _password_step(client, "admin")["mfa_required"] is True
+
+
+def test_a_remembered_device_expires_and_cannot_be_forged(client, monkeypatch):
+    import remembered_device
+
+    cookie = _remember(client)
+    client.set_cookie("healix_device", cookie.value[:-2] + "xx")
+    assert _password_step(client, "nurse")["mfa_required"] is True
+    client.set_cookie("healix_device", cookie.value)
+    monkeypatch.setattr(remembered_device, "REMEMBER_SECONDS", -1)
+    assert _password_step(client, "nurse")["mfa_required"] is True
+
+
+@pytest.mark.parametrize("change", ["password", "authenticator"])
+def test_changing_the_password_or_authenticator_forgets_devices(client, db, change):
+    _remember(client)
+    if change == "password":
+        # The same password hashed again stands in for any new one.
+        db.execute("UPDATE staff SET password = ? WHERE username = 'nurse'", [passwords.hash_password(PASSWORD)])
+    else:
+        db.execute("UPDATE staff SET totp_secret = ? WHERE username = 'nurse'", [totp.new_secret()])
+    db.commit()
+    assert _password_step(client, "nurse")["mfa_required"] is True
+
+
+def test_a_recovery_code_does_not_remember_the_device(client, db):
+    from models.mfa_model import new_recovery_codes
+
+    code = new_recovery_codes(2)[0]
+    assert _remember(client, code=code) is None

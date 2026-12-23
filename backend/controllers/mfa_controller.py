@@ -5,6 +5,8 @@ Sign-in with it on:
     POST /verifymfa     code right      -> the usual {"token", "user"}
 The mfa_token lasts 5 minutes and only works here, so a password alone opens nothing.
 A recovery code can stand in for the 6-digit code when the phone is lost.
+With "remember": true, a 6-digit code also skips this step on that browser for 30 days
+(remembered_device.py). A recovery code does not: it may be used on a borrowed computer.
 """
 
 from flask import Blueprint, g, jsonify, request
@@ -16,6 +18,7 @@ from login_throttle import clear_account, record_failure, retry_after
 from models import mfa_model
 from models.staff_model import end_sessions, find_staff, get_staff_password, get_session_staff
 from passwords import password_matches
+from remembered_device import remember_device
 from roles import mfa_required_for, role_name
 from views.api_view import json_error, json_success
 
@@ -30,15 +33,15 @@ def create_mfa_token(staff_id, token_version):
 
 
 def _code_matches(staff_id, code):
-    """Checks a 6-digit code, or else a recovery code. Spends whichever one works."""
+    """"app" for a right 6-digit code, "recovery" for a recovery code, else None. Spends the code."""
     record = mfa_model.mfa_record(staff_id)
     if not record or not record["totp_enabled"]:
-        return False
+        return None
     step = totp.matching_step(record["totp_secret"], code, record["totp_last_step"])
     if step is not None:
         mfa_model.record_used_step(staff_id, step)
-        return True
-    return mfa_model.use_recovery_code(staff_id, code)
+        return "app"
+    return "recovery" if mfa_model.use_recovery_code(staff_id, code) else None
 
 
 @mfa_bp.route("/verifymfa", methods=["POST"])
@@ -62,7 +65,8 @@ def verify_mfa_route():
         response, status = json_error("Too many wrong codes. Try again later.", 429)
         response.headers["Retry-After"] = str(wait)
         return response, status
-    if not _code_matches(staff["staff_id"], data.get("code")):
+    matched = _code_matches(staff["staff_id"], data.get("code"))
+    if not matched:
         record_failure(throttle_key, request.remote_addr)
         return json_error("That code is not right. Check your authenticator app and try again.", 400)
     clear_account(throttle_key, request.remote_addr)
@@ -73,6 +77,9 @@ def verify_mfa_route():
         "staff_id": user["staff_id"], "username": user.get("username"), "category_name": user["category_name"],
     }
     response = jsonify({"user": user, "recovery_codes_left": mfa_model.recovery_codes_left(staff["staff_id"])})
+    if data.get("remember") is True and matched == "app":
+        secret = mfa_model.mfa_record(staff["staff_id"])["totp_secret"]
+        remember_device(response, staff["staff_id"], get_staff_password(staff["staff_id"]), secret)
     return set_session_cookie(response, create_token(staff["staff_id"], staff["token_version"]))
 
 
