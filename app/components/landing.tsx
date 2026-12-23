@@ -17,8 +17,7 @@ const lightButton = `${button} bg-white text-brand-900 shadow-card hover:bg-sage
 const gutter = "px-4 sm:px-[max(2.5rem,calc(50%-620px))]"
 
 const ROLES = [
-    { title: "Nurses", icon: "bi-heart-pulse", text: "Record visits, give medicine, close visits and call parents." },
-    { title: "Doctors", icon: "bi-clipboard2-pulse", text: "Assess, treat and refer, with the full history in front of them." },
+    { title: "Nurses and doctors", icon: "bi-heart-pulse", text: "Record visits, give medicine and refer, with the student's full history in front of them." },
     { title: "Staff and working scholars", icon: "bi-person-badge", text: "Check students in and keep appointments moving." },
     { title: "Admins", icon: "bi-shield-lock", text: "Manage accounts and roles, and see the audit log." },
 ]
@@ -269,7 +268,7 @@ function Roles() {
         <section aria-labelledby="roles-heading" className={`${gutter} pb-16`}>
             <div data-reveal>
                 <h2 id="roles-heading" className="m-0 text-[1.75rem] font-semibold leading-tight tracking-tight">Made for everyone in the clinic</h2>
-                <ul className="m-0 mt-6 grid list-none grid-cols-1 gap-x-8 gap-y-6 p-0 sm:grid-cols-2 lg:grid-cols-4">
+                <ul className="m-0 mt-6 grid list-none grid-cols-1 gap-x-8 gap-y-6 p-0 md:grid-cols-3">
                     {ROLES.map(role => (
                         <li key={role.title} className="border-t-2 border-citron-300 pt-4">
                             <h3 className="m-0 text-base font-semibold"><i className={`bi ${role.icon} mr-2 text-brand-600`} aria-hidden="true" />{role.title}</h3>
