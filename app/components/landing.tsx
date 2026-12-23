@@ -1,17 +1,20 @@
 import React from "react"
 import { Link } from "react-router"
+import ClinicScene from "~/components/clinicscene";
 import Logo from "~/components/logo";
 
 /*
  * What a visitor sees before signing in: what Healix is, what it does, and a way in.
- * Built from the app's own palette (app.css). No photos: the hero shows the clinic
- * board itself, so the page says what Healix does rather than what clinics look like.
+ * Built from the app's own palette (app.css). The picture is Healix's own: a school clinic
+ * room (clinicscene.tsx), with a label on each thing Healix keeps track of.
  */
 
-const pill = "inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-const limePill = `${pill} bg-citron-300 text-brand-900 hover:bg-citron-400`
-const outlinePill = `${pill} border border-citron-400 bg-white text-brand-900 hover:bg-citron-100`
-const arrowChip = "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-citron-300 text-brand-900"
+const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-semibold no-underline transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+const darkButton = `${button} bg-brand-800 text-white hover:bg-brand-900`
+const lightButton = `${button} bg-white text-brand-900 shadow-card hover:bg-sage-50`
+
+// Side padding that also keeps every section to the same 1240px on wide screens.
+const gutter = "px-4 sm:px-[max(2.5rem,calc(50%-620px))]"
 
 const ROLES = [
     { title: "Nurses", icon: "bi-heart-pulse", text: "Record visits, give medicine, close visits and call parents." },
@@ -20,13 +23,12 @@ const ROLES = [
     { title: "Admins", icon: "bi-shield-lock", text: "Manage accounts and roles, and see the audit log." },
 ]
 
-const COMPLAINTS = [
-    ["Fever", "-rotate-6", "sm:left-[4%] sm:bottom-[22%]"],
-    ["First aid", "rotate-3", "sm:left-[30%] sm:bottom-[30%]"],
-    ["Headache", "-rotate-3", "sm:right-[8%] sm:bottom-[27%]"],
-    ["Dysmenorrhea", "rotate-6", "sm:left-[6%] sm:bottom-[6%]"],
-    ["Medical clearance", "-rotate-2", "sm:left-[36%] sm:bottom-[11%]"],
-    ["Sprained ankle", "rotate-[8deg]", "sm:right-[4%] sm:bottom-[8%]"],
+/** What Healix knows about the room: a label over each part of the picture. `place` is where on wide screens. */
+const LABELS = [
+    { icon: "bi-people-fill", title: "2 in the clinic now", text: "1 waiting outside", place: "lg:left-[3.5%] lg:top-[4%]" },
+    { icon: "bi-capsule", title: "Paracetamol is low", text: "12 left, time to reorder", place: "lg:left-[37%] lg:top-[4%]" },
+    { icon: "bi-thermometer-half", title: "Rafael, 38.4 °C", text: "Resting for 28 minutes", place: "lg:left-[67%] lg:top-[36%]" },
+    { icon: "bi-telephone-fill", title: "Mother called, 10:42", text: "On her way to pick him up", place: "lg:left-[41%] lg:top-[51%]" },
 ]
 
 const FEATURES = [
@@ -91,13 +93,14 @@ export default function Landing({ onSignIn }: { onSignIn: () => void }) {
                 <Header onSignIn={onSignIn} scrolled={scrolled} active={activeSection} />
                 <main>
                     <Hero onSignIn={onSignIn} />
-                    <WhyHealix onSignIn={onSignIn} />
+                    <WhyHealix />
                     <Features />
+                    <Roles />
                     <HowItWorks />
                     <Privacy />
                     <Closing onSignIn={onSignIn} />
                 </main>
-                <footer className="flex flex-col gap-2 border-t border-sage-100 px-6 py-6 text-xs text-sage-500 sm:flex-row sm:items-center sm:justify-between sm:px-10">
+                <footer className={`${gutter} flex flex-col gap-2 border-t border-sage-100 py-6 text-xs text-sage-500 sm:flex-row sm:items-center sm:justify-between`}>
                     <Logo />
                     <p className="m-0">A clinic management system for schools. For the clinic's staff only; students and parents don't sign in.</p>
                 </footer>
@@ -126,185 +129,162 @@ function sectionInView(container: HTMLElement) {
 
 function Header({ onSignIn, scrolled, active }: { onSignIn: () => void; scrolled: boolean; active: string }) {
     return (
-        <header className={`rise sticky top-0 z-30 flex items-center justify-between gap-4 px-6 py-4 backdrop-blur-md transition-[background-color,box-shadow] duration-300 sm:px-10 ${scrolled ? "bg-white/85 shadow-[0_1px_0_var(--color-sage-100),0_8px_24px_-12px_rgb(11_61_58_/_0.18)]" : "bg-white/0 pt-6"}`}>
+        <header className={`rise sticky top-0 z-30 flex items-center justify-between gap-4 ${gutter} py-4 backdrop-blur-md transition-[background-color,box-shadow] duration-300 ${scrolled ? "bg-white/85 shadow-[0_1px_0_var(--color-sage-100),0_8px_24px_-12px_rgb(11_61_58_/_0.18)]" : "bg-white/0 pt-6"}`}>
             <Logo />
-            <nav aria-label="On this page" className="hidden items-center gap-6 text-sm md:flex">
+            <nav aria-label="On this page" className="hidden items-center gap-1 text-[15px] md:flex">
                 {NAV_LINKS.map(([id, text]) => {
                     const current = id === active
                     return (
                         <a key={id} href={`#${id}`} aria-current={current ? "location" : undefined}
-                            className={`inline-flex items-center no-underline transition-colors duration-300 hover:text-sage-900 ${current ? "font-medium text-sage-900" : "text-sage-500"}`}>
-                            <span aria-hidden="true"
-                                className={`inline-block h-1.5 rounded-full bg-sage-900 transition-all duration-300 ${current ? "mr-1.5 w-1.5 opacity-100" : "mr-0 w-0 opacity-0"}`} />
+                            className={`rounded-lg px-3 py-2 no-underline transition-colors hover:text-sage-900 ${current ? "bg-citron-200 font-medium text-sage-900" : "text-sage-600"}`}>
                             {text}
                         </a>
                     )
                 })}
             </nav>
-            <button type="button" onClick={onSignIn} className={limePill}>Sign in</button>
+            <button type="button" onClick={onSignIn} className={darkButton}>Sign in</button>
         </header>
     )
 }
 
 function Hero({ onSignIn }: { onSignIn: () => void }) {
     return (
-        <section aria-labelledby="hero-heading" className="grid grid-cols-1 gap-8 px-6 pb-12 pt-8 sm:px-10 lg:grid-cols-[1fr_1.05fr] lg:gap-10">
-            <div className="flex flex-col">
-                <h1 id="hero-heading" style={delay(0.08)} className="rise m-0 text-[2.6rem] font-medium leading-[1.08] tracking-tight text-sage-900 sm:text-[3.4rem]">
+        <section aria-labelledby="hero-heading" className={`${gutter} pb-16 pt-8 sm:pt-12`}>
+            <div className="mx-auto max-w-3xl text-center">
+                <h1 id="hero-heading" style={delay(0.08)} className="rise m-0 text-[2.5rem] font-semibold leading-[1.06] tracking-tight text-balance text-sage-900 sm:text-[3.9rem]">
                     Your school clinic, in one calm place
                 </h1>
-                <p style={delay(0.18)} className="rise m-0 mt-5 max-w-md text-[15px] leading-relaxed text-sage-600">
+                <p style={delay(0.18)} className="rise mx-auto mb-0 mt-5 max-w-xl text-base leading-relaxed text-sage-600 sm:text-lg">
                     Healix keeps every student visit, medicine and parent call on record, so the nurse can focus on the
-                    student in front of them, not the paperwork behind them.
+                    student in front of them.
                 </p>
-                <div style={delay(0.28)} className="rise mt-7 flex flex-wrap gap-3">
-                    <button type="button" onClick={onSignIn} className={limePill}>Sign in to Healix</button>
-                    <Link to="/demo" className={`${outlinePill} no-underline`}>Try the demo</Link>
-                    <a href="#features" className="inline-flex items-center px-2 py-2.5 text-sm font-semibold text-brand-900 no-underline hover:underline">Explore features</a>
-                </div>
-
-                <div className="mt-auto pt-12">
-                    <p style={delay(0.38)} className="rise m-0 mb-3 text-sm font-medium text-sage-900">Made for everyone<br />in the clinic</p>
-                    <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 sm:grid-cols-4">
-                        {ROLES.map((role, i) => (
-                            <li key={role.title} style={delay(0.45 + i * 0.08)}
-                                className={`rise flex flex-col justify-between rounded-2xl p-3.5 transition ${i === 0 ? "bg-citron-200 sm:-translate-y-3" : "bg-sage-100"}`}>
-                                <span className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${i === 0 ? "bg-white text-brand-800" : "bg-white text-sage-700"}`} aria-hidden="true">
-                                    <i className={`bi ${role.icon}`} />
-                                </span>
-                                <span className="mt-5 text-xs font-semibold leading-snug text-sage-900">{role.title}</span>
-                            </li>
-                        ))}
-                    </ul>
+                <div style={delay(0.28)} className="rise mt-7 flex flex-wrap justify-center gap-3">
+                    <Link to="/demo" className={darkButton}>Try the demo</Link>
+                    <button type="button" onClick={onSignIn} className={lightButton}>Sign in to Healix</button>
                 </div>
             </div>
 
-            <HeroVisual />
-        </section>
-    )
-}
-
-/** The lime panel: a live-looking clinic board, a floating notice, and the day's complaints. */
-function HeroVisual() {
-    return (
-        <div aria-hidden="true" className="rise hero-visual relative overflow-hidden rounded-[28px] p-5 sm:min-h-[520px]"
-            style={{
-                ...delay(0.15),
-                background:
-                    "radial-gradient(circle at 20% 15%, rgba(255,255,255,0.55) 0 2px, transparent 3px) 0 0 / 22px 22px," +
-                    "linear-gradient(160deg, var(--color-citron-200), var(--color-leaf-200))",
-            }}>
-            {/* Contour rings, like the topographic lines in the reference */}
-            <div className="float pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border border-white/50" />
-            <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full border border-white/50" />
-            <div className="float pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full border border-white/40" style={{ animationDelay: "2.5s" }} />
-
-            <div className="relative h-full rounded-[22px] bg-white/45 p-5 backdrop-blur-[1px] sm:min-h-[480px]">
-                {/* Side rail of tools */}
-                <div style={delay(0.55)} className="pop absolute -left-2 top-16 flex flex-col gap-2 rounded-full bg-white p-1.5 shadow-card sm:-left-3">
-                    {["bi-hospital", "bi-capsule", "bi-bar-chart-line"].map(icon => (
-                        <span key={icon} className="flex h-8 w-8 items-center justify-center rounded-full text-sm text-sage-800"><i className={`bi ${icon}`} /></span>
-                    ))}
-                </div>
-
-                {/* The clinic board */}
-                <div style={delay(0.4)} className="rise ml-8 max-w-[19rem] rounded-2xl bg-white p-4 shadow-card sm:ml-10">
-                    <div className="flex items-center justify-between">
-                        <p className="m-0 text-xs font-semibold text-sage-900"><span className="live-dot mr-1.5 inline-block h-2 w-2 rounded-full bg-leaf-500" />In the clinic now</p>
-                        <span className="rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-sage-700">2</span>
-                    </div>
-                    {[["AB", "Andrea B.", "Grade 5 · Headache", "12 min"], ["RM", "Rafael M.", "Grade 11 STEM · Fever", "28 min"]].map(([initials, name, detail, time], i) => (
-                        <div key={name} style={delay(0.6 + i * 0.12)} className="rise mt-3 flex items-center gap-3 rounded-xl bg-sage-50 p-2.5">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-800">{initials}</span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block text-xs font-semibold text-sage-900">{name}</span>
-                                <span className="block truncate text-[11px] text-sage-500">{detail}</span>
+            <div style={delay(0.4)} className="rise relative mt-10 sm:mt-12">
+                <ClinicScene className="block h-auto w-full rounded-2xl sm:rounded-3xl" />
+                <ul aria-label="What Healix keeps track of, with made-up examples" className="m-0 mt-3 grid list-none grid-cols-1 gap-2.5 p-0 min-[420px]:grid-cols-2 lg:mt-0 lg:block">
+                    {LABELS.map(label => (
+                        <li key={label.title} className={`flex items-center gap-3 rounded-xl bg-white p-3 text-left shadow-card lg:absolute ${label.place}`}>
+                            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-citron-200 text-brand-900" aria-hidden="true"><i className={`bi ${label.icon}`} /></span>
+                            <span className="pr-1">
+                                <span className="block text-sm font-semibold leading-tight text-sage-900">{label.title}</span>
+                                <span className="mt-0.5 block text-[13px] leading-tight text-sage-600">{label.text}</span>
                             </span>
-                            <span className="text-[10px] font-medium text-sage-500">{time}</span>
-                        </div>
+                        </li>
                     ))}
-                    <div className="mt-3 flex items-center justify-between rounded-xl border border-dashed border-sage-200 px-3 py-2 text-[11px] text-sage-500">
-                        <span><i className="bi bi-upc-scan mr-1.5" />Scan a student ID</span>
-                        <i className="bi bi-arrow-right" />
-                    </div>
-                </div>
-
-                {/* Floating notice, like the "Psychologist" card in the reference */}
-                <div style={delay(0.95)} className="pop-float relative ml-8 mt-4 w-56 rounded-2xl bg-white p-3.5 shadow-lg sm:absolute sm:right-5 sm:top-[44%] sm:ml-0 sm:mt-0">
-                    <div className="flex items-center gap-2.5">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-leaf-100 text-leaf-700"><i className="bi bi-telephone-fill" /></span>
-                        <span>
-                            <span className="block text-xs font-semibold text-sage-900">Parent notified</span>
-                            <span className="block text-[11px] text-sage-500">Phone call · 10:42 AM</span>
-                        </span>
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-between">
-                        <span className="text-[10px] text-sage-500"><i className="bi bi-person-check mr-1" />Picked up by mother</span>
-                        <span className="rounded-full bg-brand-800 px-2 py-0.5 text-[10px] font-semibold text-white">Sent home</span>
-                    </div>
-                </div>
-
-                {/* Today's complaints, as the reference's cloud of tilted pills; in rows on phones */}
-                <div className="mt-6 flex flex-wrap gap-2.5 sm:mt-0 sm:block">
-                    {COMPLAINTS.map(([text, tilt, place], i) => (
-                        <span key={text} style={delay(1.1 + i * 0.1)} className={`pop-drift inline-block sm:absolute ${place} ${tilt} rounded-full bg-white px-4 py-2 text-xs font-medium text-sage-800 shadow-card sm:text-sm`}>
-                            {text}
-                        </span>
-                    ))}
-                </div>
-            </div>
-        </div>
-    )
-}
-
-function WhyHealix({ onSignIn }: { onSignIn: () => void }) {
-    return (
-        <section aria-labelledby="why-heading" className="bg-sage-100/70 px-6 py-14 sm:px-10">
-            <div data-reveal className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-                <h2 id="why-heading" className="m-0 text-[2rem] font-medium leading-[1.12] tracking-tight sm:text-[2.4rem]">
-                    <span className="mr-2 align-middle text-xs font-medium tracking-normal text-sage-500">Why Healix?</span>{" "}
-                    Because every clinic visit should be on record
-                </h2>
-                <div>
-                    <p className="m-0 max-w-md text-sm leading-relaxed text-sage-600">
-                        Paper logbooks get lost, stock runs out unnoticed, and nobody is sure the parent was called.
-                        Healix gives a school clinic one place for all of it, built around how a clinic day actually runs.
-                    </p>
-                    <button type="button" onClick={onSignIn} className={`${limePill} mt-5`}>Get started</button>
-                </div>
-            </div>
-
-            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
-                <WhyCard index={0} title="Visits in seconds" icon="bi-lightning-charge"
-                    text="Scan an ID, record what happened, save. Medicine comes off stock on its own, oldest batch first." />
-                <WhyCard index={1} title="Nobody falls through" icon="bi-telephone" highlight
-                    text="Every student sent home or referred has who took them, and whether home was told, on record." />
-                <WhyCard index={2} title="Stock you can trust" icon="bi-capsule"
-                    text="Warnings before medicine expires, reorder levels per item, and a reason for every unit in or out." />
+                </ul>
             </div>
         </section>
     )
 }
 
-function WhyCard({ title, text, icon, highlight, index }: { title: string; text: string; icon: string; highlight?: boolean; index: number }) {
+const STOCK: [string, number, string][] = [
+    ["Paracetamol", 14, "bg-amber-400"], ["Cetirizine", 62, "bg-leaf-500"],
+    ["Antacid", 81, "bg-leaf-500"], ["Oral rehydration salts", 45, "bg-leaf-500"],
+]
+// Widths of a barcode's bars and gaps, in turn.
+const PATTERN = [3, 2, 1, 3, 2, 1, 4, 2, 1, 1, 3, 2, 2, 3, 1, 2, 4, 1, 1, 2, 3, 2, 1, 3, 2, 1]
+const BARS = [...PATTERN, ...PATTERN.slice(6), ...PATTERN, 3]
+
+/** Four parts of a clinic day, each shown rather than described. */
+function WhyHealix() {
     return (
-        <article data-reveal className={`group relative flex min-h-[15rem] flex-col overflow-hidden rounded-[22px] p-5 ${highlight ? "" : "bg-white shadow-card"}`}
-            style={{ ...delay(index * 0.12), ...(highlight ? { background: "linear-gradient(160deg, var(--color-citron-200), var(--color-leaf-300))" } : {}) }}>
-            <div className="flex items-start justify-between gap-3">
-                <h3 className={`m-0 text-base font-semibold ${highlight ? "rounded-full bg-white px-3.5 py-1.5 text-sm" : ""}`}>{title}</h3>
-                <span className={highlight ? "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-white text-brand-900" : arrowChip} aria-hidden="true">
-                    <i className="bi bi-arrow-right inline-block transition-transform duration-300 group-hover:-rotate-45" />
-                </span>
+        <section aria-labelledby="why-heading" className={`${gutter} pb-16`}>
+            <div>
+                <h2 id="why-heading" data-reveal className="m-0 max-w-xl text-[2rem] font-semibold leading-[1.12] tracking-tight text-balance sm:text-[2.6rem]">
+                    The small things a busy clinic can't afford to miss
+                </h2>
+                <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-5">
+                    <Tile className="bg-citron-200 md:col-span-3" index={0} title="Checked in with one scan"
+                        text="Scan or type the student's ID. Their record opens, and they join the queue.">
+                        <div className="rounded-xl bg-white p-4 shadow-card">
+                            <div className="flex h-16 items-stretch">
+                                {BARS.map((width, i) => <span key={i} style={{ flexGrow: width }} className={i % 2 ? "" : "bg-brand-900"} />)}
+                            </div>
+                            <p className="m-0 mt-3 flex items-center justify-between gap-3 text-sm">
+                                <span className="font-semibold">Mika Santos <span className="font-normal text-sage-600">Grade 8</span></span>
+                                <span className="whitespace-nowrap rounded-lg bg-leaf-100 px-2.5 py-1 font-semibold text-leaf-800">Next in line</span>
+                            </p>
+                        </div>
+                    </Tile>
+                    <Tile className="bg-sage-100 md:col-span-2" index={1} title="Warned before a wrong dose"
+                        text="Allergies, related medicines and doses given too close together.">
+                        <div className="rounded-xl bg-white p-4 text-sm shadow-card">
+                            <p className="m-0 font-semibold">Amoxicillin 500 mg</p>
+                            <p className="m-0 mt-2.5 rounded-lg bg-amber-50 p-3 leading-snug text-amber-900 ring-1 ring-amber-200">
+                                <i className="bi bi-exclamation-triangle-fill mr-2" /><b className="font-semibold">Allergic to penicillin.</b> This medicine is in the same family.
+                            </p>
+                        </div>
+                    </Tile>
+                    <Tile className="bg-leaf-200 md:col-span-2" index={2} title="Stock that counts itself"
+                        text="Medicine comes off stock as it is given, oldest batch first.">
+                        <div className="space-y-3 rounded-xl bg-white p-4 text-sm shadow-card">
+                            {STOCK.map(([name, level, colour]) => (
+                                <div key={name}>
+                                    <p className="m-0 flex justify-between"><span>{name}</span>{level < 20 && <b className="font-semibold text-amber-800">Low</b>}</p>
+                                    <div className="mt-1.5 h-2 rounded-full bg-sage-100"><div className={`h-2 rounded-full ${colour}`} style={{ width: `${level}%` }} /></div>
+                                </div>
+                            ))}
+                        </div>
+                    </Tile>
+                    <Tile className="bg-brand-800 text-white md:col-span-3" index={3} title="Home always knows" textClass="text-brand-100"
+                        text="When a student is sent home or referred, the call and who picked them up go on record.">
+                        <ol className="m-0 list-none rounded-xl bg-white p-4 text-sm text-sage-900 shadow-card">
+                            {[["bi-telephone-fill", "Mother called", "10:42"], ["bi-person-check-fill", "Picked up by mother", "11:15"], ["bi-check-lg", "Visit closed, sent home", "11:16"]].map(([icon, what, time], i) => (
+                                <li key={what} className={`flex items-center gap-3 py-2.5 ${i ? "border-t border-sage-100" : "pt-0"} ${i === 2 ? "pb-0" : ""}`}>
+                                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-citron-200 text-brand-900"><i className={`bi ${icon}`} /></span>
+                                    <span className="flex-1 font-medium">{what}</span>
+                                    <span className="tabular-nums text-sage-600">{time}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    </Tile>
+                </div>
             </div>
-            <i className={`bi ${icon} pointer-events-none transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105 absolute -bottom-6 -right-2 text-[8rem] leading-none ${highlight ? "text-white/45" : "text-sage-100"}`} aria-hidden="true" />
-            <p className="relative m-0 mt-auto max-w-[17rem] pt-10 text-sm leading-relaxed text-sage-700">{text}</p>
+        </section>
+    )
+}
+
+function Tile({ title, text, className, textClass = "text-sage-700", index, children }: {
+    title: string; text: string; className: string; textClass?: string; index: number; children: React.ReactNode
+}) {
+    return (
+        <article data-reveal style={delay((index % 2) * 0.1)} className={`flex flex-col justify-between gap-7 rounded-3xl p-5 sm:p-7 ${className}`}>
+            <div>
+                <h3 className="m-0 text-xl font-semibold tracking-tight">{title}</h3>
+                <p className={`m-0 mt-1.5 max-w-md text-[15px] leading-relaxed ${textClass}`}>{text}</p>
+            </div>
+            <div aria-hidden="true">{children}</div>
         </article>
+    )
+}
+
+/** Who works in the clinic, and what each of them does here. */
+function Roles() {
+    return (
+        <section aria-labelledby="roles-heading" className={`${gutter} pb-16`}>
+            <div data-reveal>
+                <h2 id="roles-heading" className="m-0 text-[1.75rem] font-semibold leading-tight tracking-tight">Made for everyone in the clinic</h2>
+                <ul className="m-0 mt-6 grid list-none grid-cols-1 gap-x-8 gap-y-6 p-0 sm:grid-cols-2 lg:grid-cols-4">
+                    {ROLES.map(role => (
+                        <li key={role.title} className="border-t-2 border-citron-300 pt-4">
+                            <h3 className="m-0 text-base font-semibold"><i className={`bi ${role.icon} mr-2 text-brand-600`} aria-hidden="true" />{role.title}</h3>
+                            <p className="m-0 mt-1.5 text-[15px] leading-relaxed text-sage-600">{role.text}</p>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </section>
     )
 }
 
 function Features() {
     return (
-        <section id="features" aria-labelledby="features-heading" className="scroll-mt-20 px-6 py-16 sm:px-10">
+        <section id="features" aria-labelledby="features-heading" className={`${gutter} scroll-mt-20 py-16`}>
             <div data-reveal className="mb-10 max-w-2xl">
                 <p className="m-0 text-xs font-semibold uppercase tracking-wider text-brand-700">Features</p>
                 <h2 id="features-heading" className="m-0 mt-2 text-[2rem] font-medium leading-tight tracking-tight">Everything the clinic does in a day</h2>
@@ -327,7 +307,7 @@ function Features() {
 
 function HowItWorks() {
     return (
-        <section id="how-it-works" aria-labelledby="how-heading" className="scroll-mt-20 bg-sage-100/70 px-6 py-16 sm:px-10">
+        <section id="how-it-works" aria-labelledby="how-heading" className={`${gutter} scroll-mt-20 bg-sage-100/70 py-16`}>
             <div data-reveal className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <p className="m-0 text-xs font-semibold uppercase tracking-wider text-brand-700">How it works</p>
@@ -358,7 +338,7 @@ function Privacy() {
         ["bi-person-slash", "Accounts switch off", "When someone leaves, an admin switches their account off; their name stays on past visits."],
     ]
     return (
-        <section id="privacy" aria-labelledby="privacy-heading" className="scroll-mt-20 px-6 py-16 sm:px-10">
+        <section id="privacy" aria-labelledby="privacy-heading" className={`${gutter} scroll-mt-20 py-16`}>
             <div data-reveal className="grid grid-cols-1 gap-8 overflow-hidden rounded-[28px] bg-brand-800 p-7 text-white sm:p-10 lg:grid-cols-[1fr_1.4fr]">
                 <div>
                     <p className="m-0 text-xs font-semibold uppercase tracking-wider text-citron-300">Privacy</p>
@@ -381,18 +361,16 @@ function Privacy() {
 
 function Closing({ onSignIn }: { onSignIn: () => void }) {
     return (
-        <section aria-labelledby="closing-heading" className="px-6 pb-14 sm:px-10">
-            <div data-reveal className="flex flex-col items-start gap-5 rounded-[28px] p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10"
-                style={{ background: "linear-gradient(120deg, var(--color-citron-200), var(--color-leaf-200))" }}>
+        <section aria-labelledby="closing-heading" className={`${gutter} pb-14`}>
+            <div data-reveal className="flex flex-col items-start gap-5 rounded-[28px] bg-citron-200 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10"
+                >
                 <div>
                     <h2 id="closing-heading" className="m-0 text-[1.75rem] font-medium leading-tight tracking-tight">Ready for today's first visit?</h2>
-                    <p className="m-0 mt-2 text-sm text-sage-700">Sign in with the account your clinic admin gave you.</p>
+                    <p className="m-0 mt-2 text-sm text-sage-700">Sign in with the account your clinic admin gave you, or try the demo first.</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                    <Link to="/demo" className={`${outlinePill} no-underline`}>Try the demo</Link>
-                    <button type="button" onClick={onSignIn} className={`${pill} group bg-brand-800 text-white hover:bg-brand-900`}>
-                        Sign in <i className="bi bi-arrow-right transition-transform group-hover:translate-x-1" aria-hidden="true" />
-                    </button>
+                    <button type="button" onClick={onSignIn} className={lightButton}>Sign in</button>
+                    <Link to="/demo" className={darkButton}>Try the demo</Link>
                 </div>
             </div>
         </section>

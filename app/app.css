@@ -204,40 +204,8 @@ body{
   from { opacity: 0; transform: translateY(18px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes pop {
-  0% { opacity: 0; scale: 0.6; }
-  70% { opacity: 1; scale: 1.06; }
-  100% { opacity: 1; scale: 1; }
-}
-@keyframes float {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -8px; }
-}
-@keyframes drift {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -5px; }
-}
-@keyframes blink-dot {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(91 181 106 / 0.55); }
-  50% { box-shadow: 0 0 0 5px rgb(91 181 106 / 0); }
-}
-
 /* On load: each piece rises in after the one before (--d sets its delay). */
 .rise { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both; }
-.pop { animation: pop 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both; }
-/* Pills pop in, then bob gently, each on its own beat. */
-.pop-drift {
-  animation:
-    pop 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both,
-    drift 5s ease-in-out calc(var(--d, 0s) + 0.6s) infinite;
-}
-.float { animation: float 6s ease-in-out 1.2s infinite; }
-.pop-float {
-  animation:
-    pop 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both,
-    float 6s ease-in-out calc(var(--d, 0s) + 0.6s) infinite;
-}
-.live-dot { animation: blink-dot 2s ease-out infinite; }
 
 /* On scroll: hidden only once the script is ready to reveal them, so the page never stays blank. */
 .reveal-ready [data-reveal] {
@@ -249,7 +217,7 @@ body{
 .reveal-ready [data-reveal].is-visible { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .rise, .pop, .pop-drift, .pop-float, .float, .live-dot { animation: none; }
+  .page-enter, .rise { animation: none; }
   .loading-bar { animation-duration: 3s; }
   .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; }
 }
