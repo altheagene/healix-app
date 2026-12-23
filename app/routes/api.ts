@@ -6,13 +6,17 @@
  * other sites. It also means the browser never talks to the API directly.
  *
  * Server settings (Vercel project settings, or the shell for `npm run dev`):
- *   HEALIX_API_URL       where the API is, e.g. https://web-production-8fb6.up.railway.app
+ *   HEALIX_API_URL       where the API is, e.g. http://127.0.0.1:5000
  *   HEALIX_PROXY_SECRET  the same value as on the API; it then refuses anyone but this proxy
+ *   HEALIX_CLIENT_IP_HEADER  the header that holds the visitor's address and that the host
+ *                        always sets itself. On Render that is cf-connecting-ip: a visitor can
+ *                        put anything first in x-forwarded-for there. Not needed on Vercel.
  */
 import type { Route } from "./+types/api";
 
 const API_URL = (process.env.HEALIX_API_URL || "http://127.0.0.1:5000").replace(/\/$/, "");
 const PROXY_SECRET = process.env.HEALIX_PROXY_SECRET || "";
+const CLIENT_IP_HEADER = process.env.HEALIX_CLIENT_IP_HEADER || "";
 
 const REQUEST_HEADERS = ["accept", "content-type", "cookie", "user-agent", "x-healix-csrf"];
 const RESPONSE_HEADERS = ["cache-control", "content-disposition", "content-type", "retry-after", "x-content-type-options"];
@@ -27,7 +31,10 @@ async function forward(request: Request, path: string) {
   if (PROXY_SECRET) {
     headers.set("X-Healix-Proxy", PROXY_SECRET);
     // The visitor's address, for the login throttle and audit log. Vercel puts it first.
-    const client = (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "").split(",")[0].trim();
+    const client = (CLIENT_IP_HEADER
+      ? request.headers.get(CLIENT_IP_HEADER) || ""
+      : request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || ""
+    ).split(",")[0].trim();
     if (client) headers.set("X-Healix-Client-IP", client);
   }
 

@@ -1,8 +1,10 @@
 from datetime import timedelta
 
-import clock
+import pytest
 
+import clock
 import maintenance
+from db.connection import MYSQL
 
 PAST = (clock.today() - timedelta(days=1)).isoformat()
 FUTURE = (clock.today() + timedelta(days=30)).isoformat()
@@ -45,5 +47,6 @@ def test_batches_without_expiry_or_in_date_stay_active(client, headers, db):
     assert db.execute("SELECT is_active FROM batches WHERE batch_id = 1").fetchone()[0] == 1
 
 
+@pytest.mark.skipif(MYSQL, reason="a SQLite setting")
 def test_database_runs_in_wal_mode(db):
     assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

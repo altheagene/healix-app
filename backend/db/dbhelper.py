@@ -44,6 +44,15 @@ PRIMARY_KEYS = {
 }
 
 
+# Whole-number columns a form may leave empty. SQLite would keep the empty text; MySQL refuses it.
+OPTIONAL_NUMBERS = {"level", "reorder_level", "min_hours", "stock_level", "appointment_id", "category_id"}
+
+
+def blank_to_null(fields):
+    return {key: None if value == "" and str(key).lower() in OPTIONAL_NUMBERS else value
+            for key, value in fields.items()}
+
+
 def checked_columns(table, keys):
     """Return keys unchanged, or raise ValueError if any is not a writable column of table."""
     allowed = WRITABLE_COLUMNS.get(table.lower())
@@ -76,6 +85,7 @@ def addrecord(table, **kwargs):
 
 def insertrecord(table, **kwargs):
     """Inserts a row and returns its new id, or None if it failed."""
+    kwargs = blank_to_null(kwargs)
     keys = list(kwargs.keys())
     values = list(kwargs.values())
     try:
@@ -93,6 +103,7 @@ def insertrecord(table, **kwargs):
     return insertprocess(sql, values)
 
 def updaterecord(table, **kwargs):
+    kwargs = blank_to_null(kwargs)
     primary_key = PRIMARY_KEYS.get(table.lower())
     if primary_key is None or kwargs.get(primary_key) in (None, ""):
         print("POST error: update needs", primary_key or "a known table")

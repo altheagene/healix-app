@@ -9,11 +9,13 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from db.connection import connect, database
-from roles import ADMIN, ROLES
+from db.connection import connect, database, sqlite_only
+from first_start import add_reference_rows
+from roles import ADMIN
 
 
 def main():
+    sqlite_only("On MySQL the server creates its own tables and first admin; see README, Deploying.")
     if os.path.exists(database):
         sys.exit(f"{database} already exists. Move it away first if you really want a fresh one.")
 
@@ -21,10 +23,8 @@ def main():
     conn = connect(database)
     with open(schema, encoding="utf-8") as f:
         conn.executescript(f.read())
-    conn.executemany(
-        "INSERT INTO staff_categories (staff_category_id, category_name) VALUES (?, ?)",
-        [(role["staff_category_id"], role["category_name"]) for role in ROLES],
-    )
+    conn.commit()
+    add_reference_rows()
 
     print("Create the first admin account.")
     username = input("Username: ").strip()

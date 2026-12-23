@@ -44,7 +44,7 @@ def clinic_report(date_from, date_to):
     )[0]
     totals["repeat_students"] = _rows(
         f"""SELECT COUNT(*) AS n FROM (SELECT v.patient_id FROM visit_logs v WHERE {_IN_RANGE}
-            GROUP BY v.patient_id HAVING COUNT(*) > 1)""",
+            GROUP BY v.patient_id HAVING COUNT(*) > 1) AS repeats""",
         params,
     )[0]["n"]
 
@@ -83,9 +83,9 @@ def clinic_report(date_from, date_to):
     # Free text, so "Fever" and "fever " count together under one of their spellings.
     complaints = _rows(
         f"""
-        SELECT lower(trim(v.complaint)) AS key, MIN(trim(v.complaint)) AS complaint, COUNT(*) AS visits
+        SELECT lower(trim(v.complaint)) AS `key`, MIN(trim(v.complaint)) AS complaint, COUNT(*) AS visits
         FROM visit_logs v WHERE {_IN_RANGE} AND trim(coalesce(v.complaint, '')) != ''
-        GROUP BY key ORDER BY visits DESC, key LIMIT 8
+        GROUP BY `key` ORDER BY visits DESC, `key` LIMIT 8
         """,
         params,
     )

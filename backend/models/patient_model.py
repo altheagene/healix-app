@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import clock
 from db.connection import REJECTED_WRITE, Row, connect, database, getprocess, studentdb
-from db.dbhelper import addrecord, checked_columns, deletemedical, updaterecord
+from db.dbhelper import addrecord, blank_to_null, checked_columns, deletemedical, updaterecord
 from school import BASIC_EDUCATION, STAGES
 
 
@@ -131,10 +131,10 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
     order_sql = ", ".join(order_parts + ["patient_id"])
 
     where = " AND ".join(clauses)
-    base = f"WITH rows AS ({_PATIENT_ROWS})"
-    total = getprocess(f"{base} SELECT COUNT(*) AS n FROM rows WHERE {where}", params)[0]["n"]
+    base = f"WITH found AS ({_PATIENT_ROWS})"
+    total = getprocess(f"{base} SELECT COUNT(*) AS n FROM found WHERE {where}", params)[0]["n"]
     patients = getprocess(
-        f"{base} SELECT * FROM rows WHERE {where} ORDER BY {order_sql} LIMIT :limit OFFSET :offset",
+        f"{base} SELECT * FROM found WHERE {where} ORDER BY {order_sql} LIMIT :limit OFFSET :offset",
         {**params, "limit": page_size, "offset": (page - 1) * page_size},
     )
     for row in patients:
@@ -150,7 +150,7 @@ def search_patients(query="", page=1, page_size=10, filters=None, sort="patient_
             coalesce(SUM(archived = 0 AND missing_info = 1), 0) AS missing_info,
             coalesce(SUM(archived = 0 AND recent_visits >= :frequent), 0) AS frequent,
             coalesce(SUM(archived = 1), 0) AS archived
-        FROM rows
+        FROM found
         """,
         params,
     )[0]
@@ -220,7 +220,7 @@ def patient_timeline(patient_id):
         WHERE success = 1
           AND action IN ('patient_create', 'patient_update', 'patient_allergy_add', 'patient_allergy_delete',
                          'patient_condition_add', 'patient_condition_delete', 'patient_archive')
-          AND CAST(json_extract(details, '$.ids.patient_id') AS TEXT) = CAST(? AS TEXT)
+          AND CAST(details ->> '$.ids.patient_id' AS TEXT) = CAST(? AS TEXT)
         """,
         [patient_id],
     )
@@ -306,6 +306,7 @@ def get_patient_conditions(**kwargs):
 def add_patient(allergies=(), conditions=(), **fields):
     """Saves the patient with their allergies and conditions, all or nothing.
     Returns the new patient_id, or None if anything failed."""
+    fields = blank_to_null(fields)
     keys = list(fields.keys())
     values = list(fields.values())
     try:

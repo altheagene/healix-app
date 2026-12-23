@@ -11,7 +11,7 @@ Run it once on every copy of the database, including production:
 
 import json
 
-from db.connection import connect, database
+from db.connection import connect, database, sqlite_only
 from models.audit_model import summarize_payload
 
 
@@ -20,6 +20,7 @@ def _is_current_format(payload):
 
 
 def main():
+    sqlite_only("A new MySQL database has no old rows to redact.")
     conn = connect(database)
     try:
         rows = conn.execute("SELECT audit_id, details FROM audit_logs WHERE details IS NOT NULL").fetchall()

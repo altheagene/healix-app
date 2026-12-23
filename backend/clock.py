@@ -22,8 +22,13 @@ def parse_offset(text):
 
 
 OFFSET = parse_offset(os.environ.get("HEALIX_UTC_OFFSET") or "+08:00")
-# The same offset for SQLite's datetime(), to show a UTC column in clinic time.
-SQL_FROM_UTC = f"{int(OFFSET.total_seconds() // 60):+d} minutes"
+
+
+def from_utc(text):
+    """A UTC time from the database, "2026-01-31 01:05:00", as clinic time. None stays None."""
+    if not text:
+        return None
+    return (datetime.fromisoformat(text) + OFFSET).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def now():

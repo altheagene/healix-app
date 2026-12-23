@@ -78,9 +78,9 @@ def test_unreachable_database_is_reported_not_hidden(monkeypatch, tmp_path):
     import pytest
 
     monkeypatch.setattr(connection, "database", str(tmp_path / "missing" / "x.db"))
-    with pytest.raises(connection.driver.OperationalError):
+    with pytest.raises(connection.DatabaseError):
         connection.getprocess("SELECT 1", [])
-    with pytest.raises(connection.driver.OperationalError):
+    with pytest.raises(connection.DatabaseError):
         connection.postprocess("UPDATE staff SET phone = ? WHERE staff_id = ?", ["1", 1])
 
 

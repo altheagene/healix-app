@@ -1,0 +1,27 @@
+# Only what the image needs goes in. Databases and secrets must never be in it.
+*
+!app
+!public
+!backend
+!deploy
+!package.json
+!package-lock.json
+!react-router.config.ts
+!tsconfig.json
+!vite.config.ts
+
+**/.env*
+**/*.db
+**/*.db-*
+**/*.cb
+**/*.exe
+**/__pycache__
+backend/venv
+backend/myenv
+backend/backups
+backend/tests
+backend/react_build
+backend/dev_credentials.txt
+backend/.pytest_cache
+backend/.ruff_cache
+app/myenv

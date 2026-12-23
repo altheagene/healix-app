@@ -1,0 +1,39 @@
+# Render Blueprint: Healix as one service, the website and the API together.
+# The database is TiDB Cloud (MySQL-compatible). See README, "Deploying".
+services:
+  - type: web
+    name: healix
+    runtime: docker
+    plan: free
+    # Use the TiDB cluster's region, so each query is quick. It can't be changed later.
+    region: singapore
+    dockerfilePath: ./deploy/render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      # Signs the login sessions.
+      - key: HEALIX_SECRET
+        generateValue: true
+      - key: HEALIX_UTC_OFFSET
+        value: "+08:00"
+      # Render's own header for the visitor's address; x-forwarded-for can be faked there.
+      - key: HEALIX_CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # From TiDB Cloud: your cluster > Connect. Render asks for these on the first deploy.
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_PORT
+        value: "4000"
+      - key: MYSQL_DATABASE
+        value: healix
+      - key: MYSQL_SSL
+        value: "1"
+      # The first admin account, made only while there are none. Delete the password afterwards.
+      - key: HEALIX_ADMIN_USERNAME
+        sync: false
+      - key: HEALIX_ADMIN_PASSWORD
+        sync: false

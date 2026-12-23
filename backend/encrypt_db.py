@@ -17,7 +17,7 @@ import os
 import sys
 from datetime import datetime
 
-from db.connection import DB_KEY, KEY_HELP, connect, database, driver, is_plain_sqlite, studentdb
+from db.connection import DB_KEY, KEY_HELP, connect, database, driver, is_plain_sqlite, sqlite_only, studentdb
 
 
 def _row_counts(conn, schema="main"):
@@ -71,6 +71,7 @@ def encrypt_file(path):
 
 
 def main():
+    sqlite_only("TiDB Cloud encrypts its storage itself.")
     if not DB_KEY:
         sys.exit(f"Set HEALIX_DB_KEY first. {KEY_HELP}")
     targets = [path for path in (database, studentdb) if os.path.exists(path) and os.path.getsize(path)]

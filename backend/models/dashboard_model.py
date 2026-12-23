@@ -52,7 +52,7 @@ def _day_cards(today):
     rows = getprocess(
         """
         SELECT day FROM (SELECT substr(visit_datetime, 1, 10) AS day FROM visit_logs
-                         UNION SELECT substr(appointment_date, 1, 10) FROM appointments)
+                         UNION SELECT substr(appointment_date, 1, 10) FROM appointments) AS days
         WHERE date(day) IS NOT NULL ORDER BY day DESC LIMIT ?
         """,
         [DAY_CARDS],
@@ -83,7 +83,7 @@ def _month(today):
     latest = getprocess(
         """
         SELECT max(day) AS day FROM (SELECT substr(visit_datetime, 1, 10) AS day FROM visit_logs
-                                     UNION ALL SELECT substr(appointment_date, 1, 10) FROM appointments)
+                                     UNION ALL SELECT substr(appointment_date, 1, 10) FROM appointments) AS days
         WHERE date(day) IS NOT NULL
         """, [])[0]["day"]
     month = (latest or today.isoformat())[:7]
@@ -96,7 +96,8 @@ def _week_shown(today):
         """
         SELECT coalesce(
             min(CASE WHEN day >= ? AND status != 'cancelled' THEN day END), max(day)) AS day
-        FROM (SELECT substr(appointment_date, 1, 10) AS day, lower(coalesce(status, '')) AS status FROM appointments)
+        FROM (SELECT substr(appointment_date, 1, 10) AS day, lower(coalesce(status, '')) AS status
+              FROM appointments) AS days
         WHERE date(day) IS NOT NULL
         """,
         [today.isoformat()],

@@ -1,4 +1,4 @@
-"""Supply, batch, and stock queries. This file talks to SQLite and does not know about HTTP.
+"""Supply, batch, and stock queries. This file talks to the database and does not know about HTTP.
 
 Every change to a batch's stock goes through move_stock, which writes the change and its
 log row (reason, who, when) in the same transaction, so the log always explains the count."""
@@ -6,7 +6,7 @@ log row (reason, who, when) in the same transaction, so the log always explains 
 from datetime import timedelta
 
 import clock
-from db.connection import REJECTED_WRITE, connect, database, getprocess, postprocess
+from db.connection import FOR_UPDATE, REJECTED_WRITE, connect, database, getprocess, postprocess
 from db.dbhelper import addrecord, checked_columns, getall, updaterecord
 
 # Must match app/inventory.ts.
@@ -243,7 +243,9 @@ def dispose_batch(batch_id, reason, staff_id=None, note=None):
     try:
         with conn:
             cursor = conn.cursor()
-            row = cursor.execute("SELECT stock_level FROM batches WHERE batch_id = ?", (batch_id,)).fetchone()
+            row = cursor.execute(
+                f"SELECT stock_level FROM batches WHERE batch_id = ?{FOR_UPDATE}", (batch_id,)
+            ).fetchone()
             if not row:
                 return False
             if row[0] > 0:

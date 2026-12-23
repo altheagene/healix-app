@@ -1,7 +1,8 @@
 """Adds columns newer code needs to databases created before it. Runs at startup.
-Each step only adds; nothing is renamed or dropped, so running it twice is harmless."""
+Each step only adds; nothing is renamed or dropped, so running it twice is harmless.
+A column added here also goes in db/schema_mysql.sql."""
 
-from db.connection import getprocess, postprocess
+from db.connection import postprocess, table_columns
 from school import LEGACY_NAMES
 
 # (table, column, definition)
@@ -68,9 +69,9 @@ COLUMNS = [
 
 
 def run_migrations():
+    existing = {table: table_columns(table) for table in {table for table, _, _ in COLUMNS}}
     for table, column, definition in COLUMNS:
-        existing = {row["name"].lower() for row in getprocess(f"PRAGMA table_info({table})", [])}
-        if column.lower() not in existing:
+        if column.lower() not in existing[table]:
             postprocess(f"ALTER TABLE {table} ADD COLUMN {column} {definition}", [])
 
     # Older records used other names for some departments; move them to the current list.

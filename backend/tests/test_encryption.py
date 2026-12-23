@@ -10,10 +10,10 @@ import sys
 import pytest
 
 from conftest import BACKEND, DB, STUDENTS
-from db.connection import DB_KEY
+from db.connection import DB_KEY, MYSQL
 
 pytest.importorskip("sqlcipher3")
-pytestmark = pytest.mark.skipif(bool(DB_KEY), reason="needs plain databases to start from")
+pytestmark = pytest.mark.skipif(MYSQL or bool(DB_KEY), reason="needs plain SQLite files to start from")
 
 KEY = "a1" * 32
 PLAIN_HEADER = b"SQLite format 3\x00"

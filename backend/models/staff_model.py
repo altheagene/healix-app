@@ -1,7 +1,7 @@
 """Staff queries. This file talks to the database and does not know about HTTP."""
 
 import clock
-from db.connection import getprocess, postprocess
+from db.connection import getprocess, postprocess, table_columns
 from db.dbhelper import addrecord, getrecord, updaterecord
 from passwords import hash_password
 from roles import ROLES, role_name
@@ -48,13 +48,16 @@ def list_staff_with_categories():
             s.email,
             s.username,
             s.is_active,
-            -- The audit log is kept in UTC; the page shows the clinic's own time.
-            (SELECT datetime(MAX(a.created_at), ?) FROM audit_logs a
+            (SELECT MAX(a.created_at) FROM audit_logs a
              WHERE a.staff_id = s.staff_id AND a.action IN ('login', 'login_code')) AS last_login
             FROM staff s
             ORDER BY s.is_active DESC, lower(s.last_name), lower(s.first_name)
             """
-    return _attach_role(getprocess(sql, [clock.SQL_FROM_UTC]))
+    rows = _attach_role(getprocess(sql, []))
+    for row in rows:
+        # The audit log is kept in UTC; the page shows the clinic's own time.
+        row["last_login"] = clock.from_utc(row["last_login"])
+    return rows
 
 
 def find_user_by_username(username):
@@ -86,8 +89,7 @@ def get_staff_password(staff_id):
 
 def ensure_session_column():
     """Adds staff.token_version. Raising it ends every session that staff member has open."""
-    columns = [row["name"] for row in getprocess("PRAGMA table_info(staff)", [])]
-    if "token_version" not in columns:
+    if "token_version" not in table_columns("staff"):
         postprocess("ALTER TABLE staff ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0", [])
 
 
@@ -103,7 +105,7 @@ def get_session_staff(staff_id):
 
 def username_taken(username, except_staff_id=None):
     rows = getprocess(
-        "SELECT staff_id FROM staff WHERE lower(username) = lower(?) AND staff_id IS NOT ?",
+        "SELECT staff_id FROM staff WHERE lower(username) = lower(?) AND staff_id != coalesce(?, -1)",
         [username, except_staff_id],
     )
     return bool(rows)
