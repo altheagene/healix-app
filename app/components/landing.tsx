@@ -26,7 +26,7 @@ const ROLES = [
 const LABELS = [
     { icon: "bi-people-fill", title: "2 in the clinic now", text: "1 waiting outside", place: "lg:left-[3.5%] lg:top-[4%]" },
     { icon: "bi-capsule", title: "Paracetamol is low", text: "12 left, time to reorder", place: "lg:left-[37%] lg:top-[4%]" },
-    { icon: "bi-thermometer-half", title: "Rafael, 38.4 °C", text: "Resting for 28 minutes", place: "lg:left-[67%] lg:top-[36%]" },
+    { icon: "bi-thermometer-half", title: "Rafael, 38.4 °C", text: "Waiting to be picked up", place: "lg:left-[67%] lg:top-[48%]" },
     { icon: "bi-telephone-fill", title: "Mother called, 10:42", text: "On her way to pick him up", place: "lg:left-[41%] lg:top-[51%]" },
 ]
 
